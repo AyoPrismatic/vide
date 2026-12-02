@@ -23,6 +23,10 @@ local function update_parent_effect(p: {
     return p
 end
 
+-- which children effect parented an instance last, an instance can move to another effect's
+-- list while both belong to the same parent
+local claims: { [Instance]: unknown } = setmetatable({} :: any, { __mode = "kv" })
+
 -- todo: investigate if "count" method used in indexes() and values() can improve performance here
 local function update_children_effect(p: {
     instance: Instance,
@@ -33,19 +37,25 @@ local function update_children_effect(p: {
     local cur_children_set: { [Instance]: true } = p.cur_children_set -- cache of all children parented before update
     local new_children_set: { [Instance]: true } = p.new_children_set -- cache of all children parented after update
 
+    if next(new_children_set) then -- the last update errored, its children are still parented
+        for child in new_children_set do cur_children_set[child] = true end
+        table.clear(new_children_set)
+    end
+
     local new_children = p.source() -- all (and only) children that should be parented after this update
     
     local function process_child(child: Instance | { Instance })
         if type(child) == "userdata" then
             if new_children_set[child] then return end -- stops redundant reparenting
 
-            new_children_set[child] = true -- record child set from this update
-            
             if not cur_children_set[child] then
                 child.Parent = p.instance -- if child wasn't already parented then parent it
-            else 
+            else
                 cur_children_set[child] = nil -- remove child from cache if it was already in cache
-            end  
+            end
+
+            new_children_set[child] = true -- record child set from this update
+            claims[child] = p
         elseif type(child) == "table" then
             for _, child in child do
                 process_child(child)
@@ -62,7 +72,7 @@ local function update_children_effect(p: {
 
             push_cleanup(assert(get_scope()), function()
                 for child in node.cache.cur_children_set do
-                    if child.Parent == p.instance then child.Parent = nil end
+                    if child.Parent == p.instance and claims[child] == node.cache then child.Parent = nil end
                 end
             end)
         end
@@ -71,7 +81,8 @@ local function update_children_effect(p: {
     process_child(new_children)
 
     for child in cur_children_set do
-        if child.Parent == p.instance then child.Parent = nil end -- unparent all children that weren't in the new children set
+        -- unparent all children that weren't in the new children set
+        if child.Parent == p.instance and claims[child] == p then child.Parent = nil end
     end
 
     table.clear(cur_children_set) -- clear cache, preserve capacity
@@ -116,7 +127,7 @@ return {
 
         push_cleanup(assert_stable_scope(), function()
             for child in node.cache.cur_children_set do
-                if child.Parent == instance then child.Parent = nil end
+                if child.Parent == instance and claims[child] == node.cache then child.Parent = nil end
             end
         end)
 

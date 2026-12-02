@@ -710,7 +710,7 @@ test("bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", functio
 	quiet()
 end)
 
-known("bug/failed-children-update-does-not-leak-into-the-next", "upstream bug: children of the aborted update stay parented", function()
+test("bug/failed-children-update-does-not-leak-into-the-next", function()
 	root(function()
 		local a, b = create("Frame")({}), create("Frame")({})
 		local kids = source({})
@@ -727,7 +727,7 @@ known("bug/failed-children-update-does-not-leak-into-the-next", "upstream bug: c
 	end)
 end)
 
-known("bug/moving-a-child-between-two-lists-of-one-parent", "upstream bug: the list it left unparents it", function()
+test("bug/moving-a-child-between-two-lists-of-one-parent", function()
 	root(function()
 		local child = create("Frame")({})
 		local first, second = source({ child }), source({})

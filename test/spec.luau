@@ -633,7 +633,7 @@ for _, name in { "indexes", "values" } do
 	end)
 end
 
-known("bug/one-failing-spring-effect-keeps-the-rest-running", "upstream bug: other springs and all delayed destruction stop", function()
+test("bug/one-failing-spring-effect-keeps-the-rest-running", function()
 	local seen, output, cleaned = {}, nil, 0
 	local destroy = root(function()
 		for i = 1, 6 do
@@ -668,7 +668,7 @@ known("bug/one-failing-spring-effect-keeps-the-rest-running", "upstream bug: oth
 	destroy()
 end)
 
-known("bug/one-failing-timeout-keeps-the-rest-on-time", "upstream bug: the remaining timeouts wait for the next step", function()
+test("bug/one-failing-timeout-keeps-the-rest-on-time", function()
 	local cleaned = 0
 	root(function()
 		for i = 1, 5 do
@@ -820,7 +820,7 @@ known("bug/failed-context-component-is-destroyed", "upstream bug: its cleanups w
 	quiet()
 end)
 
-known("bug/nested-step-inside-a-timeout", "upstream bug: attempt to index nil", function()
+test("bug/nested-step-inside-a-timeout", function()
 	local cleaned = 0
 	root(function()
 		for i = 1, 3 do

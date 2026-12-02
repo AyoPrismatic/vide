@@ -293,6 +293,8 @@ local function step_springs(dt: number)
 end
 
 local function update_spring_sources()
+    local first_err: string?
+
     for data, output in springs do
         local x0_123, x0_456 = data.x0_123, data.x0_456
         local x_123, x_456 = data.x_123, data.x_456
@@ -317,8 +319,11 @@ local function update_spring_sources()
             output.cache = vec6_to_type[typeof(data.source_value)](x_123, x_456)
         end
 
-        update_descendants(output)
+        local ok, err = pcall(update_descendants, output)
+        if not ok then first_err = first_err or err :: any end
     end
+
+    if first_err then error(first_err, 0) end
 end
 
 return function()

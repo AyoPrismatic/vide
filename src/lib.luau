@@ -32,14 +32,17 @@ local function step(dt: number)
     if debug.profilebegin then debug.profilebegin("VIDE STEP") end
 
     if debug.profilebegin then debug.profilebegin("VIDE SPRING") end
-    update_springs(dt)
+    local springs_ok, springs_err = pcall(update_springs, dt)
     if debug.profileend then debug.profileend() end
 
     if debug.profilebegin then debug.profilebegin("VIDE SCHEDULER") end
-    update_timeouts(dt)
+    local timeouts_ok, timeouts_err = pcall(update_timeouts, dt)
     if debug.profileend then debug.profileend() end
 
     if debug.profileend then debug.profileend() end
+
+    if not springs_ok then error(springs_err, 0) end
+    if not timeouts_ok then error(timeouts_err, 0) end
 end
 
 local stepped = game and game:GetService("RunService").Heartbeat:Connect(function(dt: number)

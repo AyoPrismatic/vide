@@ -1,7 +1,7 @@
 {
-	"passed": 184,
+	"passed": 187,
 	"failed": 0,
-	"known_failures": 17,
+	"known_failures": 14,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -192,8 +192,8 @@
 		{"id": "bug/cleanup-error-in-values-destroys-every-row", "status": "known_failure", "note": "upstream bug: the loop stops and dead rows stay in the output"},
 		{"id": "bug/failing-row-in-values-keeps-the-others", "status": "known_failure", "note": "upstream bug: rows created before the error never reach the output"},
 		{"id": "bug/failing-row-effect-in-values-updates-the-others", "status": "known_failure", "note": "upstream bug: the error stops the update of the remaining rows"},
-		{"id": "bug/one-failing-spring-effect-keeps-the-rest-running", "status": "known_failure", "note": "upstream bug: other springs and all delayed destruction stop"},
-		{"id": "bug/one-failing-timeout-keeps-the-rest-on-time", "status": "known_failure", "note": "upstream bug: the remaining timeouts wait for the next step"},
+		{"id": "bug/one-failing-spring-effect-keeps-the-rest-running", "status": "pass"},
+		{"id": "bug/one-failing-timeout-keeps-the-rest-on-time", "status": "pass"},
 		{"id": "bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", "status": "pass"},
 		{"id": "bug/failed-children-update-does-not-leak-into-the-next", "status": "known_failure", "note": "upstream bug: children of the aborted update stay parented"},
 		{"id": "bug/moving-a-child-between-two-lists-of-one-parent", "status": "known_failure", "note": "upstream bug: the list it left unparents it"},
@@ -202,7 +202,7 @@
 		{"id": "bug/root-reports-the-original-error", "status": "known_failure", "note": "upstream bug: the error of a second destroy or a cleanup hides it"},
 		{"id": "bug/batch-reports-the-setter-error", "status": "known_failure", "note": "upstream bug: an effect error during the flush hides it"},
 		{"id": "bug/failed-context-component-is-destroyed", "status": "known_failure", "note": "upstream bug: its cleanups wait for the parent scope"},
-		{"id": "bug/nested-step-inside-a-timeout", "status": "known_failure", "note": "upstream bug: attempt to index nil"},
+		{"id": "bug/nested-step-inside-a-timeout", "status": "pass"},
 		{"id": "values/duplicates-do-not-hide-a-removed-row", "status": "pass"}
 	]
 }

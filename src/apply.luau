@@ -17,14 +17,8 @@ type Cache = {
         | () -> () -- 2. listener
     >,
 
-    -- actions to run after events are connected
-    actions: Map<
-        number, -- priority
-        Array<(Instance) -> ()> -- action callbacks
-    >,
-
-    -- priorities of the actions, in ascending order
-    priorities: Array<number>,
+    -- actions to run after events are connected, in ascending order of priority
+    actions: Array<{ priority: number, callback: (Instance) -> () }>,
 
     -- what to parent the instance to after running actions
     parent: unknown,
@@ -48,19 +42,9 @@ local function borrow_cache(): Cache
         free_cache = nil
         return cache
     else
-        local priorities = {}
-
         return {
             events = {},
-            actions = setmetatable({} :: any, { -- lazy init, records new priorities in order
-                __index = function(self, i: number)
-                    self[i] = {}
-                    table.insert(priorities, i)
-                    table.sort(priorities)
-                    return self[i]
-                end
-            }),
-            priorities = priorities,
+            actions = {},
             parent = nil,
             nested_debug = setmetatable({} :: any, {
                 __index = function(self, i: number) self[i] = {}; return self[i] end
@@ -104,7 +88,13 @@ local function process_properties(properties: Map<unknown, unknown>, instance: I
                 implicit_effect.children(instance, value :: () -> ArrayOrV<Instance>) -- bind children
             elseif type(value) == "table" then
                 if is_action(value) then
-                    table.insert(cache.actions[(value :: any).priority], (value :: any).callback :: () -> ()) -- add action to buffer
+                    -- add action to buffer, after those with the same or a lower priority
+                    local actions = cache.actions
+                    local i = #actions + 1
+                    while i > 1 and actions[i - 1].priority > (value :: any).priority do
+                        i -= 1
+                    end
+                    table.insert(actions, i, value :: any)
                 elseif flags.defer_nested_properties then
                     table.insert(cache.nested_stack, value :: {})
                     table.insert(cache.nested_stack, depth + 1) -- push table to stack for later processing
@@ -127,7 +117,6 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
     local caches = borrow_cache()
     local events = caches.events
     local actions = caches.actions
-    local priorities = caches.priorities
     local nested_debug = caches.nested_debug
     local nested_stack = caches.nested_stack
 
@@ -145,10 +134,8 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
         ;(instance :: any)[event_name]:Connect(event_listener)
     end
 
-    for _, priority in priorities do
-        for _, callback in actions[priority] do
-            callback(instance)
-        end
+    for _, action in actions do
+        action.callback(instance)
     end
 
     local parent = caches.parent
@@ -161,7 +148,7 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
     end
 
     table.clear(events)
-    for _, queued in actions do table.clear(queued) end
+    table.clear(actions)
     caches.parent = nil
     table.clear(nested_debug)
     table.clear(nested_stack)

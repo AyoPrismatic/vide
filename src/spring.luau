@@ -251,8 +251,7 @@ end
 
 -- relative to the distance travelled, with a floor so springs can still settle at zero and large goals
 local function get_tolerance(x0: vector, x1: vector): vector
-    local distance = vector.max(vector.abs(x0 - x1), vector.abs(x1))
-    return vector.max(get_min_vector_step(distance), MIN_TOLERANCE)
+    return vector.max(vector.max(vector.abs(x0 - x1), vector.abs(x1))/TOLERANCE_FACTOR, MIN_TOLERANCE)
 end
 
 local function step_springs(dt: number)

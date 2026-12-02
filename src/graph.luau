@@ -15,6 +15,8 @@ export type Node<T> =  {
     owned: { Node<T> } | false,
     owner: Node<T> | false,
 
+    slot: number, -- index in owner.owned
+
     parents: { SourceNode<T> },
     [number]: Node<T> -- children
 }
@@ -143,7 +145,13 @@ local function destroy_node<T>(node: Node<T>): string?
     unparent(node)
 
     if node.owner then
-        find_and_swap_pop(node.owner.owned :: { Node<T> }, node)
+        -- swap pop
+        local owned = node.owner.owned :: { Node<T> }
+        local n = #owned
+        local last = owned[n]
+        owned[node.slot] = last
+        last.slot = node.slot
+        owned[n] = nil
         node.owner = false
     end
 
@@ -305,12 +313,17 @@ local function create_node<T>(owner: false | Node<any>, effect: false | (T) -> T
         owner = owner,
         owned = false,
 
+        slot = 1,
+
         parents = {},
     }
 
     if owner then
-        if owner.owned then
-            table.insert(owner.owned, node)
+        local owned = owner.owned
+        if owned then
+            local n = #owned + 1
+            owned[n] = node
+            node.slot = n
         else
             owner.owned = { node }
         end

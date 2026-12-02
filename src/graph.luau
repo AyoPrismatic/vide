@@ -105,13 +105,19 @@ end
 local function flush_cleanups<T>(node: Node<T>): string?
     local first_err: string?
 
-    if node.cleanups then
-        for _, fn in node.cleanups do
+    local cleanups = node.cleanups
+    if cleanups then
+        node.cleanups = false -- a cleanup can destroy this node, which must not run them again
+
+        for _, fn in cleanups do
             local ok, err: string? = xpcall(fn, debug.traceback)
             if not ok and not first_err then first_err = `cleanup error: {err}` end
         end
 
-        table.clear(node.cleanups)
+        if not node.cleanups then -- keep the table for the next run
+            table.clear(cleanups)
+            node.cleanups = cleanups
+        end
     end
 
     return first_err
@@ -230,8 +236,13 @@ local function try_evaluate_node<T>(node: Node<T>): (boolean, string?)
     else
         local cur_value = node.cache
 
+        local owner = node.owner
         local cleanup_err = if node.cleanups then flush_cleanups(node) else nil
         local owned_err = if node.owned then destroy_owned(node) else nil
+
+        if owner and not node.owner then -- destroyed by its own cleanup
+            return false, cleanup_err or owned_err
+        end
 
         push_scope(node)
         local ok, new_value = xpcall(node.effect :: (T) -> T, effect_traceback, cur_value)

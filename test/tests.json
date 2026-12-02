@@ -1,7 +1,7 @@
 {
-	"passed": 203,
+	"passed": 204,
 	"failed": 0,
-	"known_failures": 17,
+	"known_failures": 16,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -205,7 +205,7 @@
 		{"id": "bug/nested-step-inside-a-timeout", "status": "pass"},
 		{"id": "values/duplicates-do-not-hide-a-removed-row", "status": "pass"},
 		{"id": "bug/nested-untracked-writes", "status": "pass"},
-		{"id": "bug/cleanup-that-destroys-the-root-during-a-rerun", "status": "known_failure", "note": "upstream bug: the cleanup runs twice and the dead effect runs again"},
+		{"id": "bug/cleanup-that-destroys-the-root-during-a-rerun", "status": "pass"},
 		{"id": "bug/failed-children-are-released-on-destroy", "status": "known_failure", "note": "upstream bug: instances of an errored update stay parented"},
 		{"id": "bug/refreshing-a-list-does-not-take-a-moved-child-back", "status": "known_failure", "note": "the claim moved without the child"},
 		{"id": "bug/delayed-cleanup-that-brings-its-row-back-indexes", "status": "known_failure", "note": "upstream bug: the dying row is reused and then deleted"},

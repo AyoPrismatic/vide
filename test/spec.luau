@@ -878,7 +878,7 @@ test("bug/nested-untracked-writes", function()
 	quiet()
 end)
 
-known("bug/cleanup-that-destroys-the-root-during-a-rerun", "upstream bug: the cleanup runs twice and the dead effect runs again", function()
+test("bug/cleanup-that-destroys-the-root-during-a-rerun", function()
 	local a, runs, cleaned, destroy = source(1), 0, 0, nil
 	destroy = root(function()
 		effect(function()

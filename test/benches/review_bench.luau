@@ -238,4 +238,22 @@ H.bench(base, now, {
 			destroy() -- or the next run steps these springs too
 		end,
 	},
+	{
+		"springs: 200 active, nothing reads them, 60 steps at 60 fps",
+		function(vide)
+			return vide.root(function()
+				for i = 1, 200 do
+					local target = vide.source(0)
+					vide.spring(target, 5, 1)
+					target(100 + i)
+				end
+			end)
+		end,
+		function(vide, destroy)
+			for _ = 1, 60 do
+				vide.step(1 / 60)
+			end
+			destroy()
+		end,
+	},
 }, 11)

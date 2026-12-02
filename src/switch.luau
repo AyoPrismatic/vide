@@ -1,6 +1,7 @@
 local branch = require "./branch"
 local source = require "./source"
 local effect = require "./effect"
+local cleanup = require "./cleanup"
 local timeout = require "./timeout" ()
 
 type Array<T> = { T }
@@ -46,7 +47,7 @@ local function switch_map<K, Obj>(
 
         -- destroy (or queue destroy) all scopes not associated with the input key
         for k, scope in scopes do
-            if k == key then continue end
+            if rawequal(k, key) then continue end
 
             try(scope.present, false)
 
@@ -56,8 +57,8 @@ local function switch_map<K, Obj>(
             else
                 if scope.timeout == nil then
                     scope.timeout = timeout(scope.delay, function()
+                        scopes[k] = nil -- before cleanups, they can bring the key back
                         local ok, err = pcall(scope.destroy)
-                        scopes[k] = nil
                         update_output()
                         if not ok then error(err, 0) end
                     end)
@@ -87,21 +88,25 @@ local function switch_map<K, Obj>(
                     local present = source(false)
 
                     local delay = nil :: number?
-                    local destroy, object = branch(function()
+                    local ok, destroy, object = pcall(branch, function()
                         local object, t = component(present)
                         delay = t
                         return object
                     end)
 
-                    try(present, true)
+                    if ok then
+                        try(present, true)
 
-                    scopes[key] = {
-                        destroy = destroy,
-                        object = object,
-                        delay = delay or 0,
-                        present = present,
-                        timeout = nil
-                    }
+                        scopes[key] = {
+                            destroy = destroy,
+                            object = object,
+                            delay = delay or 0,
+                            present = present,
+                            timeout = nil
+                        }
+                    else -- destroy is the error
+                        first_err = first_err or destroy :: any
+                    end
                 end
             end
         end
@@ -109,6 +114,12 @@ local function switch_map<K, Obj>(
         update_output()
 
         if first_err then error(first_err, 0) end
+    end)
+
+    cleanup(function()
+        for _, scope in scopes do
+            if scope.timeout then scope.timeout.cancel = true end
+        end
     end)
 
     return output

@@ -2,6 +2,7 @@ local flags = require "./flags"
 local branch = require "./branch"
 local source = require "./source"
 local effect = require "./effect"
+local cleanup = require "./cleanup"
 local timeout = require "./timeout" ()
 
 type Array<T> = { T }
@@ -73,11 +74,17 @@ local function values<K, V, Obj>(
                 local present = source(false)
 
                 local delay = nil :: number?
-                local destroy, object = branch(function()
+                local ok, destroy, object = pcall(branch, function()
                     local object, t = component(v, index_source, present)
                     delay = t
                     return object
                 end)
+
+                if not ok then -- destroy is the error
+                    first_err = first_err or destroy :: any
+                    visited -= 1
+                    continue
+                end
 
                 set(present, true)
 
@@ -125,9 +132,9 @@ local function values<K, V, Obj>(
                     scope.index = nil -- set to nil for the `scope.index ~= i` check
                     if scope.timeout == nil then
                         scope.timeout = timeout(scope.delay, function() -- todo: possible redundant updates
-                            local ok, err = pcall(scope.destroy)
-                            scopes[v] = nil
+                            scopes[v] = nil -- before cleanups, they can bring the value back
                             scope_count -= 1
+                            local ok, err = pcall(scope.destroy)
                             update_output()
                             if not ok then error(err, 0) end
                         end)
@@ -142,6 +149,12 @@ local function values<K, V, Obj>(
         end
 
         if first_err then error(first_err, 0) end
+    end)
+
+    cleanup(function()
+        for _, scope in scopes do
+            if scope.timeout then scope.timeout.cancel = true end
+        end
     end)
 
     return output

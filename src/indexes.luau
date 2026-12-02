@@ -2,6 +2,7 @@ local flags = require "./flags"
 local branch = require "./branch"
 local source = require "./source"
 local effect = require "./effect"
+local cleanup = require "./cleanup"
 local timeout = require "./timeout" ()
 
 type Array<T> = { T }
@@ -56,18 +57,24 @@ local function indexes<K, V, Obj>(
         -- create or update scopes
         for i, v in data do
             local scope = scopes[i]
-            visited += 1
+            if scope == nil or scope.count ~= count then visited += 1 end -- count repeated keys once
 
             if scope == nil then -- create new scope and create component
                 local value_source = source(v)
                 local present = source(false)
 
                 local delay = nil :: number?
-                local destroy, object = branch(function()
+                local ok, destroy, object = pcall(branch, function()
                     local object, t = component(value_source, i, present)
                     delay = t
                     return object
                 end)
+
+                if not ok then -- destroy is the error
+                    first_err = first_err or destroy :: any
+                    visited -= 1
+                    continue
+                end
 
                 set(present, true)
 
@@ -115,9 +122,9 @@ local function indexes<K, V, Obj>(
                     scope.value = nil -- set to nil for the `scope.value ~= v` check
                     if scope.timeout == nil then
                         scope.timeout = timeout(scope.delay, function() -- todo: possible redundant updates
-                            local ok, err = pcall(scope.destroy)
-                            scopes[i] = nil
+                            scopes[i] = nil -- before cleanups, they can bring the index back
                             scope_count -= 1
+                            local ok, err = pcall(scope.destroy)
                             update_output()
                             if not ok then error(err, 0) end
                         end)
@@ -132,6 +139,12 @@ local function indexes<K, V, Obj>(
         end
 
         if first_err then error(first_err, 0) end
+    end)
+
+    cleanup(function()
+        for _, scope in scopes do
+            if scope.timeout then scope.timeout.cancel = true end
+        end
     end)
 
     return output

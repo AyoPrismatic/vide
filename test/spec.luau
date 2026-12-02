@@ -939,7 +939,7 @@ test("bug/refreshing-a-list-does-not-take-a-moved-child-back", function()
 end)
 
 for _, name in { "indexes", "values", "switch" } do
-	known(`bug/delayed-cleanup-that-brings-its-row-back-{name}`, "upstream bug: the dying row is reused and then deleted", function()
+	test(`bug/delayed-cleanup-that-brings-its-row-back-{name}`, function()
 		local input = source(if name == "switch" then "a" else { "a" })
 		local output, made = nil, 0
 		root(function()
@@ -964,7 +964,7 @@ for _, name in { "indexes", "values", "switch" } do
 		quiet()
 	end)
 
-	known(`bug/delayed-rows-stop-with-their-root-{name}`, "upstream bug: the pending timer still updates the output", function()
+	test(`bug/delayed-rows-stop-with-their-root-{name}`, function()
 		local input = source(if name == "switch" then "a" else { "a" })
 		local output, updates = nil, 0
 		local destroy = root(function()
@@ -989,7 +989,7 @@ for _, name in { "indexes", "values", "switch" } do
 	end)
 end
 
-known("bug/failing-switch-branch-clears-the-output", "upstream bug: the destroyed branch is still returned", function()
+test("bug/failing-switch-branch-clears-the-output", function()
 	local key = source("a")
 	local output
 	root(function()
@@ -1009,7 +1009,7 @@ known("bug/failing-switch-branch-clears-the-output", "upstream bug: the destroye
 end)
 
 for _, name in { "indexes", "values" } do
-	known(`bug/failing-component-in-{name}-still-updates-the-rest`, "upstream bug: later rows are not created and removed rows stay", function()
+	test(`bug/failing-component-in-{name}-still-updates-the-rest`, function()
 		local input, alive = source({ 9 }), {}
 		local output
 		root(function()
@@ -1075,7 +1075,7 @@ known("bug/toggling-strict-in-an-action", "upstream bug: the next apply() report
 	vide.strict = false
 end)
 
-known("bug/indexes-with-a-custom-iterator", "keys yielded twice hid removed rows", function()
+test("bug/indexes-with-a-custom-iterator", function()
 	local keys = { "a", "b" }
 	local data = setmetatable({}, {
 		__iter = function()
@@ -1099,7 +1099,7 @@ known("bug/indexes-with-a-custom-iterator", "keys yielded twice hid removed rows
 	eq(#output(), 1)
 end)
 
-known("bug/switch-compares-keys-by-identity", "upstream bug: an equal but different key leaves the old branch alive", function()
+test("bug/switch-compares-keys-by-identity", function()
 	local meta = {
 		__eq = function()
 			return true

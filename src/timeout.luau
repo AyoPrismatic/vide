@@ -17,6 +17,7 @@ local function update_timeouts(dt: number)
         handle.t -= dt
 
         if handle.cancel or handle.t <= 0 then
+            if handle.cancel then handle.fn = nil :: any end
             queue[i] = queue[#queue]
             queue[#queue] = nil
 

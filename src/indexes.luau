@@ -13,6 +13,7 @@ local function indexes<K, V, Obj>(
     component: (Source<V>, K, Source<boolean>) -> (Obj, ...number)
 ): Source<Array<Obj>>
     local update_count = 0
+    local scope_count = 0 -- number of entries in scopes
     local scopes = {} :: Map<K, {
         destroy: () -> (),
         object: Obj,
@@ -50,9 +51,12 @@ local function indexes<K, V, Obj>(
             if not ok then first_err = first_err or err :: any end
         end
 
+        local visited = 0
+
         -- create or update scopes
         for i, v in data do
             local scope = scopes[i]
+            visited += 1
 
             if scope == nil then -- create new scope and create component
                 local value_source = source(v)
@@ -69,6 +73,7 @@ local function indexes<K, V, Obj>(
 
                 children_need_update = true
 
+                scope_count += 1
                 scopes[i] = {
                     destroy = destroy,
                     object = object,
@@ -96,12 +101,13 @@ local function indexes<K, V, Obj>(
         end
 
         -- destroy scopes
-        for i, scope in scopes do
+        if visited < scope_count then for i, scope in scopes do
             if scope.count < count then -- if count is not latest then index is no longer in the input table
                 set(scope.present, false)
 
                 if scope.delay == 0 then
                     scopes[i] = nil
+                    scope_count -= 1
                     children_need_update = true
                     local ok, err = pcall(scope.destroy)
                     if not ok then first_err = first_err or err :: any end
@@ -111,13 +117,14 @@ local function indexes<K, V, Obj>(
                         scope.timeout = timeout(scope.delay, function() -- todo: possible redundant updates
                             local ok, err = pcall(scope.destroy)
                             scopes[i] = nil
+                            scope_count -= 1
                             update_output()
                             if not ok then error(err, 0) end
                         end)
                     end
                 end
             end
-        end
+        end end
 
         if children_need_update then
             children_need_update = false

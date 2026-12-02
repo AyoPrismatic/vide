@@ -178,6 +178,34 @@ H.bench(base, now, {
 		end,
 	},
 	{
+		"create frames after 300 action priorities x500",
+		function(vide)
+			vide.root(function()
+				for i = 1, 300 do
+					vide.create("Frame")({ vide.action(function() end, i) })
+				end
+			end)
+		end,
+		function(vide)
+			vide.root(function()
+				for _ = 1, 500 do
+					vide.create("Frame")({ Name = "a" })
+				end
+			end)()
+		end,
+	},
+	{
+		"write sources nobody reads x20000",
+		function(vide)
+			return vide.source(0)
+		end,
+		function(_, source)
+			for i = 1, 20000 do
+				source(i)
+			end
+		end,
+	},
+	{
 		"indexes: 200 keys, change 1 value x200",
 		rooted(function(vide)
 			local data = {}

@@ -857,5 +857,284 @@ test("values/duplicates-do-not-hide-a-removed-row", function()
 	eq(#output(), 1)
 end)
 
+-- Second review round ---------------------------------------------------------------
+
+test("bug/nested-untracked-writes", function()
+	root(function()
+		local n, runs = source(0), 0
+		effect(function()
+			runs += 1
+			if n() < 3 then
+				vide.untrack(function()
+					n(n() + 1)
+					n(n() + 1)
+				end)
+			end
+		end)
+		eq(n() >= 3, true)
+		n(0)
+		eq(n() >= 3, true)
+	end)
+	quiet()
+end)
+
+known("bug/cleanup-that-destroys-the-root-during-a-rerun", "upstream bug: the cleanup runs twice and the dead effect runs again", function()
+	local a, runs, cleaned, destroy = source(1), 0, 0, nil
+	destroy = root(function()
+		effect(function()
+			a()
+			runs += 1
+			cleanup(function()
+				cleaned += 1
+				destroy()
+			end)
+		end)
+	end)
+	pcall(a, 2)
+	a(3)
+	eq(runs, 1)
+	eq(cleaned, 1)
+	quiet()
+end)
+
+known("bug/failed-children-are-released-on-destroy", "upstream bug: instances of an errored update stay parented", function()
+	for _, case in { "first", "later", "nested" } do
+		local frame = mock.Instance.new("Frame")
+		local a, b = mock.Instance.new("Frame"), mock.Instance.new("Frame")
+		local function bad()
+			error("boom")
+		end
+		local destroy = root(function()
+			local kids = source(if case == "first" then { a, b, bad } else {})
+			pcall(vide.apply(frame), { kids })
+			if case == "later" then
+				pcall(kids, { a, b, bad })
+			elseif case == "nested" then
+				pcall(kids, {
+					function()
+						return { a, b, bad }
+					end,
+				})
+			end
+		end)
+		destroy()
+		eq(#frame:GetChildren(), 0, case)
+	end
+end)
+
+known("bug/refreshing-a-list-does-not-take-a-moved-child-back", "the claim moved without the child", function()
+	local a, b, child = mock.Instance.new("Frame"), mock.Instance.new("Frame"), mock.Instance.new("Frame")
+	local destroy = root(function()
+		local first, second = source({ child }), source({})
+		vide.apply(a)({ first })
+		vide.apply(b)({ second })
+		second({ child })
+		eq(child.Parent, b)
+		first({ child })
+		second({})
+		eq(child.Parent, nil)
+	end)
+	destroy()
+	eq(child.Parent, nil)
+end)
+
+for _, name in { "indexes", "values", "switch" } do
+	known(`bug/delayed-cleanup-that-brings-its-row-back-{name}`, "upstream bug: the dying row is reused and then deleted", function()
+		local input = source(if name == "switch" then "a" else { "a" })
+		local output, made = nil, 0
+		root(function()
+			local function component()
+				made += 1
+				local me = made
+				cleanup(function()
+					if me == 1 then
+						input(if name == "switch" then "a" else { "a" })
+					end
+				end)
+				return `row{me}`, 1
+			end
+			output = if name == "switch"
+				then vide.switch(input)({ a = component })
+				else vide[name](input, component)
+		end)
+		input(if name == "switch" then "gone" else {})
+		vide.step(2)
+		local out = output()
+		eq(if type(out) == "table" then out[1] else out, "row2")
+		quiet()
+	end)
+
+	known(`bug/delayed-rows-stop-with-their-root-{name}`, "upstream bug: the pending timer still updates the output", function()
+		local input = source(if name == "switch" then "a" else { "a" })
+		local output, updates = nil, 0
+		local destroy = root(function()
+			local function component()
+				return "row", 1
+			end
+			output = if name == "switch"
+				then vide.switch(input)({ a = component })
+				else vide[name](input, component)
+		end)
+		input(if name == "switch" then "gone" else {})
+		local destroyObserver = root(function()
+			effect(function()
+				output()
+				updates += 1
+			end)
+		end)
+		destroy()
+		vide.step(2)
+		eq(updates, 1)
+		destroyObserver()
+	end)
+end
+
+known("bug/failing-switch-branch-clears-the-output", "upstream bug: the destroyed branch is still returned", function()
+	local key = source("a")
+	local output
+	root(function()
+		output = vide.switch(key)({
+			a = function()
+				return "a"
+			end,
+			b = function()
+				error("boom")
+			end,
+		})
+	end)
+	throws(function()
+		key("b")
+	end, "boom")
+	eq(output(), nil)
+end)
+
+for _, name in { "indexes", "values" } do
+	known(`bug/failing-component-in-{name}-still-updates-the-rest`, "upstream bug: later rows are not created and removed rows stay", function()
+		local input, alive = source({ 9 }), {}
+		local output
+		root(function()
+			output = vide[name](input, function(a, b)
+				local value = if name == "indexes" then a() else a
+				if value == 2 then
+					error("boom")
+				end
+				alive[value] = true
+				cleanup(function()
+					alive[value] = nil
+				end)
+				return value
+			end)
+		end)
+		throws(function()
+			input({ [11] = 1, [12] = 2, [13] = 3 })
+		end, "boom")
+		deepEq(alive, { true, nil, true })
+		deepEq(sorted(output()), { 1, 3 })
+	end)
+end
+
+known("bug/strict-destroy-inside-root-can-be-retried", "upstream bug: the rejected call uses up the destructor", function()
+	vide.strict = true
+	local cleaned, destroy = 0, nil
+	destroy = root(function(d)
+		cleanup(function()
+			cleaned += 1
+		end)
+		throws(d, "attempt to destroy an active scope")
+	end)
+	destroy()
+	vide.strict = false
+	eq(cleaned, 1)
+end)
+
+known("bug/changed-outside-a-scope-does-not-connect", "upstream bug: the signal stays connected after the error", function()
+	local frame, calls = mock.Instance.new("Frame"), 0
+	pcall(function()
+		vide.apply(frame)({
+			vide.changed("Title", function()
+				calls += 1
+			end),
+		})
+	end)
+	frame.Title = "x"
+	eq(calls, 0)
+end)
+
+known("bug/toggling-strict-in-an-action", "upstream bug: the next apply() reports a duplicate property", function()
+	vide.strict = true
+	root(function()
+		create("Frame")({
+			Name = "a",
+			vide.action(function()
+				vide.strict = false
+			end),
+		})
+		vide.strict = true
+		create("Frame")({ Name = "b" })
+	end)
+	vide.strict = false
+end)
+
+known("bug/indexes-with-a-custom-iterator", "keys yielded twice hid removed rows", function()
+	local keys = { "a", "b" }
+	local data = setmetatable({}, {
+		__iter = function()
+			local i = 0
+			return function()
+				i += 1
+				return keys[i], keys[i]
+			end
+		end,
+	})
+	local input = source(data)
+	local output
+	root(function()
+		output = vide.indexes(input, function(value)
+			return value
+		end)
+	end)
+	eq(#output(), 2)
+	keys = { "a", "a" }
+	input(data)
+	eq(#output(), 1)
+end)
+
+known("bug/switch-compares-keys-by-identity", "upstream bug: an equal but different key leaves the old branch alive", function()
+	local meta = {
+		__eq = function()
+			return true
+		end,
+	}
+	local a, b = setmetatable({}, meta), setmetatable({}, meta)
+	local key, alive = source(a), 0
+	root(function()
+		local function component()
+			alive += 1
+			cleanup(function()
+				alive -= 1
+			end)
+			return "x"
+		end
+		vide.switch(key)({ [a] = component, [b] = component })
+	end)
+	key(table.freeze({}))
+	key(a)
+	key(b)
+	eq(alive, 1)
+end)
+
+test("create/equal-priorities-keep-their-order", function()
+	root(function()
+		local log = {}
+		local function action(name, priority)
+			return vide.action(function()
+				table.insert(log, name)
+			end, priority)
+		end
+		create("Frame")({ action("a", 2), action("b", 1), action("c", 2), action("d", 1), action("e") })
+		deepEq(log, { "b", "d", "e", "a", "c" })
+	end)
+end)
+
 eq(mock.typeof(mock.Instance.new("Frame")), "Instance")
 H.finish("test/tests.json")

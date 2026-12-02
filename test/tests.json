@@ -1,7 +1,7 @@
 {
-	"passed": 201,
+	"passed": 203,
 	"failed": 0,
-	"known_failures": 0,
+	"known_failures": 17,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -203,6 +203,25 @@
 		{"id": "bug/batch-reports-the-setter-error", "status": "pass"},
 		{"id": "bug/failed-context-component-is-destroyed", "status": "pass"},
 		{"id": "bug/nested-step-inside-a-timeout", "status": "pass"},
-		{"id": "values/duplicates-do-not-hide-a-removed-row", "status": "pass"}
+		{"id": "values/duplicates-do-not-hide-a-removed-row", "status": "pass"},
+		{"id": "bug/nested-untracked-writes", "status": "pass"},
+		{"id": "bug/cleanup-that-destroys-the-root-during-a-rerun", "status": "known_failure", "note": "upstream bug: the cleanup runs twice and the dead effect runs again"},
+		{"id": "bug/failed-children-are-released-on-destroy", "status": "known_failure", "note": "upstream bug: instances of an errored update stay parented"},
+		{"id": "bug/refreshing-a-list-does-not-take-a-moved-child-back", "status": "known_failure", "note": "the claim moved without the child"},
+		{"id": "bug/delayed-cleanup-that-brings-its-row-back-indexes", "status": "known_failure", "note": "upstream bug: the dying row is reused and then deleted"},
+		{"id": "bug/delayed-rows-stop-with-their-root-indexes", "status": "known_failure", "note": "upstream bug: the pending timer still updates the output"},
+		{"id": "bug/delayed-cleanup-that-brings-its-row-back-values", "status": "known_failure", "note": "upstream bug: the dying row is reused and then deleted"},
+		{"id": "bug/delayed-rows-stop-with-their-root-values", "status": "known_failure", "note": "upstream bug: the pending timer still updates the output"},
+		{"id": "bug/delayed-cleanup-that-brings-its-row-back-switch", "status": "known_failure", "note": "upstream bug: the dying row is reused and then deleted"},
+		{"id": "bug/delayed-rows-stop-with-their-root-switch", "status": "known_failure", "note": "upstream bug: the pending timer still updates the output"},
+		{"id": "bug/failing-switch-branch-clears-the-output", "status": "known_failure", "note": "upstream bug: the destroyed branch is still returned"},
+		{"id": "bug/failing-component-in-indexes-still-updates-the-rest", "status": "known_failure", "note": "upstream bug: later rows are not created and removed rows stay"},
+		{"id": "bug/failing-component-in-values-still-updates-the-rest", "status": "known_failure", "note": "upstream bug: later rows are not created and removed rows stay"},
+		{"id": "bug/strict-destroy-inside-root-can-be-retried", "status": "known_failure", "note": "upstream bug: the rejected call uses up the destructor"},
+		{"id": "bug/changed-outside-a-scope-does-not-connect", "status": "known_failure", "note": "upstream bug: the signal stays connected after the error"},
+		{"id": "bug/toggling-strict-in-an-action", "status": "known_failure", "note": "upstream bug: the next apply() reports a duplicate property"},
+		{"id": "bug/indexes-with-a-custom-iterator", "status": "known_failure", "note": "keys yielded twice hid removed rows"},
+		{"id": "bug/switch-compares-keys-by-identity", "status": "known_failure", "note": "upstream bug: an equal but different key leaves the old branch alive"},
+		{"id": "create/equal-priorities-keep-their-order", "status": "pass"}
 	]
 }

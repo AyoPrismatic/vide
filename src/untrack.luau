@@ -11,13 +11,14 @@ local function untrack<T>(source: () -> T): T
         local effect = scope.effect
         if not effect then return source() end -- already untracked
 
+        local outer_effect = untracked_effects[scope] -- set if a write inside untrack() got here again
         scope.effect = false
         untracked_effects[scope] = effect
 
         local ok, result = xpcall(source, debug.traceback)
 
         scope.effect = effect
-        untracked_effects[scope] = nil
+        untracked_effects[scope] = outer_effect
 
         if not ok then error(result, 0) end
 

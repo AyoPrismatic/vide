@@ -897,7 +897,7 @@ test("bug/cleanup-that-destroys-the-root-during-a-rerun", function()
 	quiet()
 end)
 
-known("bug/failed-children-are-released-on-destroy", "upstream bug: instances of an errored update stay parented", function()
+test("bug/failed-children-are-released-on-destroy", function()
 	for _, case in { "first", "later", "nested" } do
 		local frame = mock.Instance.new("Frame")
 		local a, b = mock.Instance.new("Frame"), mock.Instance.new("Frame")
@@ -922,7 +922,7 @@ known("bug/failed-children-are-released-on-destroy", "upstream bug: instances of
 	end
 end)
 
-known("bug/refreshing-a-list-does-not-take-a-moved-child-back", "the claim moved without the child", function()
+test("bug/refreshing-a-list-does-not-take-a-moved-child-back", function()
 	local a, b, child = mock.Instance.new("Frame"), mock.Instance.new("Frame"), mock.Instance.new("Frame")
 	local destroy = root(function()
 		local first, second = source({ child }), source({})

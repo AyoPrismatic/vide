@@ -27,20 +27,32 @@ end
 -- list while both belong to the same parent
 local claims: { [Instance]: unknown } = setmetatable({} :: any, { __mode = "kv" })
 
--- todo: investigate if "count" method used in indexes() and values() can improve performance here
-local function update_children_effect(p: {
+type ChildrenState = {
     instance: Instance,
     cur_children_set: { [Instance]: true },
     new_children_set: { [Instance]: true },
+    updating: boolean, -- still true if the last update errored
     source: () -> Instance | { Instance }
-})
+}
+
+local function release_children(p: ChildrenState)
+    for _, set in { p.cur_children_set, p.new_children_set } do -- an errored update leaves some in the new set
+        for child in set do
+            if child.Parent == p.instance and claims[child] == p then child.Parent = nil end
+        end
+    end
+end
+
+-- todo: investigate if "count" method used in indexes() and values() can improve performance here
+local function update_children_effect(p: ChildrenState)
     local cur_children_set: { [Instance]: true } = p.cur_children_set -- cache of all children parented before update
     local new_children_set: { [Instance]: true } = p.new_children_set -- cache of all children parented after update
 
-    if next(new_children_set) then -- the last update errored, its children are still parented
+    if p.updating then -- the last update errored, its children are still parented
         for child in new_children_set do cur_children_set[child] = true end
         table.clear(new_children_set)
     end
+    p.updating = true
 
     local new_children = p.source() -- all (and only) children that should be parented after this update
     
@@ -50,31 +62,29 @@ local function update_children_effect(p: {
 
             if not cur_children_set[child] then
                 child.Parent = p.instance -- if child wasn't already parented then parent it
+                claims[child] = p
             else
                 cur_children_set[child] = nil -- remove child from cache if it was already in cache
             end
 
             new_children_set[child] = true -- record child set from this update
-            claims[child] = p
         elseif type(child) == "table" then
             for _, child in child do
                 process_child(child)
             end
         elseif type(child) == "function" then
-            local node = create_node(assert(get_scope()), update_children_effect, {
+            local state = {
                 instance = p.instance,
                 cur_children_set = {},
                 new_children_set = {},
-                source = child   
-            })
-    
-            evaluate_node(node)
+                updating = false,
+                source = child
+            }
+            local node = create_node(assert(get_scope()), update_children_effect, state)
 
-            push_cleanup(assert(get_scope()), function()
-                for child in node.cache.cur_children_set do
-                    if child.Parent == p.instance and claims[child] == node.cache then child.Parent = nil end
-                end
-            end)
+            push_cleanup(assert(get_scope()), function() release_children(state) end)
+
+            evaluate_node(node)
         end
     end
 
@@ -87,6 +97,7 @@ local function update_children_effect(p: {
 
     table.clear(cur_children_set) -- clear cache, preserve capacity
     p.cur_children_set, p.new_children_set = new_children_set, cur_children_set
+    p.updating = false
 
     return p
 end
@@ -116,20 +127,18 @@ return {
     end,
 
     children = function(instance, children)
-        local node = create_node(assert_stable_scope(), update_children_effect, {
+        local state = {
             instance = instance,
             cur_children_set = {},
             new_children_set = {},
+            updating = false,
             source = children
-        })
+        }
+        local node = create_node(assert_stable_scope(), update_children_effect, state)
+
+        push_cleanup(assert_stable_scope(), function() release_children(state) end)
 
         evaluate_node(node)
-
-        push_cleanup(assert_stable_scope(), function()
-            for child in node.cache.cur_children_set do
-                if child.Parent == instance and claims[child] == node.cache then child.Parent = nil end
-            end
-        end)
 
         return node
     end

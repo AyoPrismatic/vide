@@ -306,6 +306,8 @@ local function flush_update_queue(from: number)
 end
 
 local function update_descendants<T>(root: SourceNode<T>)
+    if not root[1] then return end
+
     local n0 = update_queue.n
     queue_children_for_update(root)
 

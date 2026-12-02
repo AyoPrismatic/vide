@@ -1,6 +1,7 @@
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 local get_scope = graph.get_scope
+local untracked_effects = graph.untracked_effects
 
 local function untrack<T>(source: () -> T): T
     local scope = get_scope()
@@ -8,11 +9,15 @@ local function untrack<T>(source: () -> T): T
     if scope then
         -- sources are only tracked if the node in scope has an effect
         local effect = scope.effect
+        if not effect then return source() end -- already untracked
+
         scope.effect = false
+        untracked_effects[scope] = effect
 
         local ok, result = xpcall(source, debug.traceback)
 
-        scope.effect = effect :: () -> ()
+        scope.effect = effect
+        untracked_effects[scope] = nil
 
         if not ok then error(result, 0) end
 

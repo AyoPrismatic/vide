@@ -745,7 +745,7 @@ test("bug/moving-a-child-between-two-lists-of-one-parent", function()
 	end)
 end)
 
-known("bug/untracked-write-to-a-read-source", "upstream bug: attempt to call a boolean value", function()
+test("bug/untracked-write-to-a-read-source", function()
 	root(function()
 		local n, runs = source(0), 0
 		effect(function()

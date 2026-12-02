@@ -174,8 +174,18 @@ end
 
 local update_queue = { n = 0 } :: { n: number, [number]: Node<any> }
 
+-- effects of nodes that are inside untrack(), which hides them from the node
+local untracked_effects: { [Node<any>]: (any) -> any } = {}
+
 -- returns whether the cached value changed, and an error instead of throwing
 local function try_evaluate_node<T>(node: Node<T>): (boolean, string?)
+    if not node.effect then -- an untracked write caused the node to run again
+        node.effect = untracked_effects[node]
+        local changed, err = try_evaluate_node(node)
+        node.effect = false
+        return changed, err
+    end
+
     if flags.strict then
         if table.find(scopes, node) then
             return false, "a scope, that should rerun due to the update of a source, is already active"
@@ -343,6 +353,7 @@ return table.freeze {
     flush_update_queue = flush_update_queue,
     get_update_queue_length = get_update_queue_length,
     set_context = set_context,
+    untracked_effects = untracked_effects,
     scopes = scopes,
 
     q = update_queue

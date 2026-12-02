@@ -38,15 +38,21 @@ local function switch_map<K, Obj>(
     effect(function()
         local key: K? = input()
 
+        local first_err: string? -- thrown after all scopes are handled
+        local function try(fn, ...)
+            local ok, err = pcall(fn, ...)
+            if not ok then first_err = first_err or err :: any end
+        end
+
         -- destroy (or queue destroy) all scopes not associated with the input key
         for k, scope in scopes do
             if k == key then continue end
 
-            scope.present(false)
+            try(scope.present, false)
 
             if scope.delay == 0 then
-                scope.destroy()
                 scopes[k] = nil
+                try(scope.destroy)
             else
                 if scope.timeout == nil then
                     scope.timeout = timeout(scope.delay, function()
@@ -64,7 +70,7 @@ local function switch_map<K, Obj>(
             local scope = scopes[key]
 
             if scope then
-                scope.present(true)
+                try(scope.present, true)
 
                 if scope.timeout then
                     scope.timeout.cancel = true
@@ -87,7 +93,7 @@ local function switch_map<K, Obj>(
                         return object
                     end)
 
-                    present(true)
+                    try(present, true)
 
                     scopes[key] = {
                         destroy = destroy,
@@ -101,6 +107,8 @@ local function switch_map<K, Obj>(
         end
 
         update_output()
+
+        if first_err then error(first_err, 0) end
     end)
 
     return output

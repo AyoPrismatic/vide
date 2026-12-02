@@ -522,7 +522,7 @@ end)
 
 -- Found in review, not fixed upstream -----------------------------------------------
 
-known("bug/cleanup-error-in-switch-forgets-the-branch", "upstream bug: the destroyed branch stays and is shown again", function()
+test("bug/cleanup-error-in-switch-forgets-the-branch", function()
 	local key, made, fail = source("a"), 0, true
 	local output
 	root(function()
@@ -552,7 +552,7 @@ known("bug/cleanup-error-in-switch-forgets-the-branch", "upstream bug: the destr
 end)
 
 for _, name in { "indexes", "values" } do
-	known(`bug/cleanup-error-in-{name}-destroys-every-row`, "upstream bug: the loop stops and dead rows stay in the output", function()
+	test(`bug/cleanup-error-in-{name}-destroys-every-row`, function()
 		local input, alive, fail = source({ 1, 2, 3 }), 0, true
 		local output
 		root(function()
@@ -579,7 +579,7 @@ for _, name in { "indexes", "values" } do
 		quiet()
 	end)
 
-	known(`bug/failing-row-in-{name}-keeps-the-others`, "upstream bug: rows created before the error never reach the output", function()
+	test(`bug/failing-row-in-{name}-keeps-the-others`, function()
 		local input = source({})
 		local output
 		root(function()
@@ -598,7 +598,7 @@ for _, name in { "indexes", "values" } do
 		quiet()
 	end)
 
-	known(`bug/failing-row-effect-in-{name}-updates-the-others`, "upstream bug: the error stops the update of the remaining rows", function()
+	test(`bug/failing-row-effect-in-{name}-updates-the-others`, function()
 		local input, seen = source({ "a", "b", "c" }), {}
 		root(function()
 			vide[name](input, function(a, b)

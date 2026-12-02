@@ -35,13 +35,20 @@ local function values<K, V, Obj>(
         output(objects)
     end
 
+    -- set to true if a scope is created or destroyed, outlives an update that errors
+    local children_need_update = false
+
     effect(function()
         local data = input()
 
         local count = update_count
         update_count += 1
 
-        local children_need_update = false -- set to true if a scope is created or destroyed
+        local first_err: string? -- thrown after all scopes are handled
+        local function set(source, value)
+            local ok, err = pcall(source, value)
+            if not ok then first_err = first_err or err :: any end
+        end
 
         if flags.strict then -- check for duplicate values
             local map = {}
@@ -68,8 +75,8 @@ local function values<K, V, Obj>(
                     return object
                 end)
 
-                present(true)
-                
+                set(present, true)
+
                 children_need_update = true
 
                 scopes[v] = {
@@ -89,11 +96,11 @@ local function values<K, V, Obj>(
                     if scope.timeout then -- value is in input table again; cancel destruction
                         scope.timeout.cancel = true
                         scope.timeout = nil
-                        scope.present(true)
+                        set(scope.present, true)
                     end
-                    
+
                     scope.index = i
-                    scope.index_source(i)
+                    set(scope.index_source, i)
                 end
             end
         end
@@ -101,12 +108,13 @@ local function values<K, V, Obj>(
         -- destroy scopes
         for v, scope in scopes do
             if scope.count < count then -- if count is not latest then value is no longer in the input table
-                scope.present(false)
+                set(scope.present, false)
 
                 if scope.delay == 0 then
-                    scope.destroy()
                     scopes[v] = nil
                     children_need_update = true
+                    local ok, err = pcall(scope.destroy)
+                    if not ok then first_err = first_err or err :: any end
                 else
                     scope.index = nil -- set to nil for the `scope.index ~= i` check
                     if scope.timeout == nil then
@@ -122,8 +130,11 @@ local function values<K, V, Obj>(
         end
 
         if children_need_update then
+            children_need_update = false
             update_output()
         end
+
+        if first_err then error(first_err, 0) end
     end)
 
     return output

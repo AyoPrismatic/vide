@@ -1,5 +1,5 @@
-local typeof = Instance and typeof or require "../test/mock".typeof :: never
-local Instance = Instance or require "../test/mock".Instance :: never
+local typeof = game and typeof or require "../test/mock".typeof :: never
+local Instance = game and Instance or require "../test/mock".Instance :: never
 
 local defaults = require "./defaults"
 local apply = require "./apply"
@@ -52,73 +52,29 @@ local function create(class_or_instance: string|Instance, properties: { [unknown
         else constructor
 end
 
-export type Instances = {
-    -- containers
+type Instances = {
     Folder: Folder,
-    Configuration: Configuration,
-
-    -- layer collectors
-    ScreenGui: ScreenGui,
-    SurfaceGui: SurfaceGui,
     BillboardGui: BillboardGui,
-
-    -- ui objects
-    Frame: Frame,
     CanvasGroup: CanvasGroup,
+    Frame: Frame,
     ImageButton: ImageButton,
     ImageLabel: ImageLabel,
+    ScreenGui: ScreenGui,
     ScrollingFrame: ScrollingFrame,
+    SurfaceGui: SurfaceGui,
     TextBox: TextBox,
     TextButton: TextButton,
     TextLabel: TextLabel,
-    VideoFrame: VideoFrame,
-    Path2D: Path2D,
-
-    -- ui components
     UIAspectRatioConstraint: UIAspectRatioConstraint,
     UICorner: UICorner,
     UIGradient: UIGradient,
-    UISizeConstraint: UISizeConstraint,
-    UITextSizeConstraint: UITextSizeConstraint,
-    UIScale: UIScale,
-    UIPadding: UIPadding,
-    UIStroke: UIStroke,
-    UIFlexItem: UIFlexItem,
-    UIShadow: UIShadow,
-    UIDragDetector: UIDragDetector,
-
-    -- ui layouts
     UIGridLayout: UIGridLayout,
     UIListLayout: UIListLayout,
-    UIPageLayout: UIPageLayout,
-    UITableLayout: UITableLayout,
-
-    -- viewports / world ui
-    ViewportFrame: ViewportFrame,
     Camera: Camera,
     WorldModel: WorldModel,
-
-    -- styling
-    StyleSheet: StyleSheet,
-    StyleRule: StyleRule,
-    StyleDerive: StyleDerive,
-    StyleLink: StyleLink,
-    StyleQuery: StyleQuery,
-    -- interaction
-    ProximityPrompt: ProximityPrompt,
-
-    -- value objs
-    BoolValue: BoolValue,
-    IntValue: IntValue,
-    NumberValue: NumberValue,
-    StringValue: StringValue,
-    ObjectValue: ObjectValue,
-    Color3Value: Color3Value,
-    Vector3Value: Vector3Value,
-    CFrameValue: CFrameValue,
 }
 
-export type function Properties(instance: type?)
+type function Properties(instance: type?)
     local properties = types.newtable()
 
     while instance do

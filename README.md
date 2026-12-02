@@ -1,3 +1,13 @@
+> **AI-improved fork.** This is `ayoprismatic/vide`, a fork of [Vide](https://github.com/centau/vide) by centau.
+> Its changes were made with AI assistance (Claude) and checked against the upstream test suite and an extra spec (`test/spec.luau`).
+> It is not affiliated with or endorsed by the upstream author. For the original package, use `centau/vide` on Wally.
+>
+> ```toml
+> vide = "ayoprismatic/vide@^1.0.0"
+> ```
+>
+> Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+
 <br>
 
 <div align="center">

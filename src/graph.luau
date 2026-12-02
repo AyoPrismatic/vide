@@ -110,7 +110,7 @@ local function flush_cleanups<T>(node: Node<T>): string?
         node.cleanups = false -- a cleanup can destroy this node, which must not run them again
 
         for _, fn in cleanups do
-            local ok, err: string? = xpcall(fn, debug.traceback)
+            local ok, err: string? = (xpcall :: any)(fn, debug.traceback)
             if not ok and not first_err then first_err = `cleanup error: {err}` end
         end
 

@@ -139,13 +139,15 @@ local function destroy_node<T>(node: Node<T>): string?
         error("attempt to destroy an active scope", 0)
     end
 
-    local err = flush_cleanups(node)
+    -- detach first, cleanups can write to sources this node depends on
     unparent(node)
-    
+
     if node.owner then
         find_and_swap_pop(node.owner.owned :: { Node<T> }, node)
         node.owner = false
     end
+
+    local err = flush_cleanups(node)
 
     local owned_err = destroy_owned(node)
     return err or owned_err

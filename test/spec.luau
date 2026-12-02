@@ -689,7 +689,7 @@ known("bug/one-failing-timeout-keeps-the-rest-on-time", "upstream bug: the remai
 	eq(cleaned, 5)
 end)
 
-known("bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", "upstream bug: the effect runs again while it is destroyed, and that run is never cleaned up", function()
+test("bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", function()
 	local a, log, n = source(1), {}, 0
 	local destroy = root(function()
 		effect(function()

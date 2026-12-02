@@ -1,7 +1,7 @@
 {
-	"passed": 183,
+	"passed": 184,
 	"failed": 0,
-	"known_failures": 18,
+	"known_failures": 17,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -194,7 +194,7 @@
 		{"id": "bug/failing-row-effect-in-values-updates-the-others", "status": "known_failure", "note": "upstream bug: the error stops the update of the remaining rows"},
 		{"id": "bug/one-failing-spring-effect-keeps-the-rest-running", "status": "known_failure", "note": "upstream bug: other springs and all delayed destruction stop"},
 		{"id": "bug/one-failing-timeout-keeps-the-rest-on-time", "status": "known_failure", "note": "upstream bug: the remaining timeouts wait for the next step"},
-		{"id": "bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", "status": "known_failure", "note": "upstream bug: the effect runs again while it is destroyed, and that run is never cleaned up"},
+		{"id": "bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", "status": "pass"},
 		{"id": "bug/failed-children-update-does-not-leak-into-the-next", "status": "known_failure", "note": "upstream bug: children of the aborted update stay parented"},
 		{"id": "bug/moving-a-child-between-two-lists-of-one-parent", "status": "known_failure", "note": "upstream bug: the list it left unparents it"},
 		{"id": "bug/untracked-write-to-a-read-source", "status": "known_failure", "note": "upstream bug: attempt to call a boolean value"},

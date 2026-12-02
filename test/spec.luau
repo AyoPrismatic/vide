@@ -204,7 +204,7 @@ test("error/root-and-effect-errors-keep-the-stack-clean", function()
 	quiet()
 end)
 
-known("bug/one-failing-effect-does-not-stop-the-others", "upstream bug: the queue is dropped, and the dropped effects never run again", function()
+test("bug/one-failing-effect-does-not-stop-the-others", function()
 	local a, runs, fail = source(1), {}, true
 	root(function()
 		for i = 1, 4 do
@@ -229,7 +229,7 @@ known("bug/one-failing-effect-does-not-stop-the-others", "upstream bug: the queu
 	eq(runs[4], 3)
 end)
 
-known("bug/cleanup-error-still-destroys-everything", "upstream bug: the error leaves later cleanups and nodes alive", function()
+test("bug/cleanup-error-still-destroys-everything", function()
 	local a, log, runs = source(1), {}, 0
 	local destroy = root(function()
 		cleanup(function()
@@ -344,7 +344,7 @@ test("switch/destroys-the-old-branch-first", function()
 	deepEq(log, { "+a", "-a", "+b", "-b", "+a" })
 end)
 
-known("bug/delayed-cleanup-error-updates-the-output", "upstream bug: the destroyed component stays in the output", function()
+test("bug/delayed-cleanup-error-updates-the-output", function()
 	for _, name in { "indexes", "values", "show" } do
 		local input = source(if name == "show" then true else { 1 })
 		local output
@@ -385,7 +385,7 @@ end)
 
 -- create() ------------------------------------------------------------------------
 
-known("bug/actions-run-in-priority-order", "upstream bug: sparse priorities run in hash order", function()
+test("bug/actions-run-in-priority-order", function()
 	root(function()
 		for _ = 1, 20 do
 			local log = {}
@@ -400,7 +400,7 @@ known("bug/actions-run-in-priority-order", "upstream bug: sparse priorities run 
 	end)
 end)
 
-known("bug/children-moved-elsewhere-keep-their-parent", "upstream bug: the old parent's effect unparents them", function()
+test("bug/children-moved-elsewhere-keep-their-parent", function()
 	root(function()
 		local child = create("Frame")({})
 		local list = source({ child })
@@ -482,7 +482,7 @@ test("spring/reaches-the-target-and-stops", function()
 	end
 end)
 
-known("bug/spring-to-zero-finishes", "upstream bug: the tolerance is relative to the target, so zero is never reached", function()
+test("bug/spring-to-zero-finishes", function()
 	root(function()
 		local target = source(100)
 		local spring = vide.spring(target, 0.2, 1)

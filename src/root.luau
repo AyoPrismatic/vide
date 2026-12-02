@@ -1,3 +1,4 @@
+local flags = require "./flags"
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 local create_node = graph.create_node
@@ -14,6 +15,9 @@ local function root<T...>(fn: (destroy: () -> ()) -> T...): (() -> (), T...)
 
     local destroy = function()
         if not refs[node] then error "root already destroyed" end
+        if flags.strict and table.find(graph.scopes, node) then -- keep refs[node], so it can be destroyed later
+            error("attempt to destroy an active scope", 0)
+        end
         refs[node] = nil
         destroy(node)
     end

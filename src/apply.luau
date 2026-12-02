@@ -163,7 +163,7 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
     table.clear(events)
     for _, queued in actions do table.clear(queued) end
     caches.parent = nil
-    if flags.strict then table.clear(nested_debug) end
+    table.clear(nested_debug)
     table.clear(nested_stack)
 
     return_cache(caches)

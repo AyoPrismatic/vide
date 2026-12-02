@@ -1,7 +1,7 @@
 {
-	"passed": 217,
+	"passed": 220,
 	"failed": 0,
-	"known_failures": 3,
+	"known_failures": 0,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -217,9 +217,9 @@
 		{"id": "bug/failing-switch-branch-clears-the-output", "status": "pass"},
 		{"id": "bug/failing-component-in-indexes-still-updates-the-rest", "status": "pass"},
 		{"id": "bug/failing-component-in-values-still-updates-the-rest", "status": "pass"},
-		{"id": "bug/strict-destroy-inside-root-can-be-retried", "status": "known_failure", "note": "upstream bug: the rejected call uses up the destructor"},
-		{"id": "bug/changed-outside-a-scope-does-not-connect", "status": "known_failure", "note": "upstream bug: the signal stays connected after the error"},
-		{"id": "bug/toggling-strict-in-an-action", "status": "known_failure", "note": "upstream bug: the next apply() reports a duplicate property"},
+		{"id": "bug/strict-destroy-inside-root-can-be-retried", "status": "pass"},
+		{"id": "bug/changed-outside-a-scope-does-not-connect", "status": "pass"},
+		{"id": "bug/toggling-strict-in-an-action", "status": "pass"},
 		{"id": "bug/indexes-with-a-custom-iterator", "status": "pass"},
 		{"id": "bug/switch-compares-keys-by-identity", "status": "pass"},
 		{"id": "create/equal-priorities-keep-their-order", "status": "pass"}

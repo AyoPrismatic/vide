@@ -1033,7 +1033,7 @@ for _, name in { "indexes", "values" } do
 	end)
 end
 
-known("bug/strict-destroy-inside-root-can-be-retried", "upstream bug: the rejected call uses up the destructor", function()
+test("bug/strict-destroy-inside-root-can-be-retried", function()
 	vide.strict = true
 	local cleaned, destroy = 0, nil
 	destroy = root(function(d)
@@ -1047,7 +1047,7 @@ known("bug/strict-destroy-inside-root-can-be-retried", "upstream bug: the reject
 	eq(cleaned, 1)
 end)
 
-known("bug/changed-outside-a-scope-does-not-connect", "upstream bug: the signal stays connected after the error", function()
+test("bug/changed-outside-a-scope-does-not-connect", function()
 	local frame, calls = mock.Instance.new("Frame"), 0
 	pcall(function()
 		vide.apply(frame)({
@@ -1060,7 +1060,7 @@ known("bug/changed-outside-a-scope-does-not-connect", "upstream bug: the signal 
 	eq(calls, 0)
 end)
 
-known("bug/toggling-strict-in-an-action", "upstream bug: the next apply() reports a duplicate property", function()
+test("bug/toggling-strict-in-an-action", function()
 	vide.strict = true
 	root(function()
 		create("Frame")({

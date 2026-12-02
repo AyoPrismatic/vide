@@ -3,12 +3,14 @@ local cleanup = require "./cleanup"
 
 local function changed<T>(property: string, callback: (T) -> ())
     return action(function(instance)
-        local con = instance:GetPropertyChangedSignal(property):Connect(function()
-            callback((instance :: any)[property])
+        local con: RBXScriptConnection
+
+        cleanup(function() -- errors outside of a scope, so do it before connecting
+            con:Disconnect()
         end)
 
-        cleanup(function()
-            con:Disconnect()
+        con = instance:GetPropertyChangedSignal(property):Connect(function()
+            callback((instance :: any)[property])
         end)
 
         callback((instance :: any)[property])

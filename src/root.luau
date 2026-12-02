@@ -20,16 +20,16 @@ local function root<T...>(fn: (destroy: () -> ()) -> T...): (() -> (), T...)
 
     push_scope(node)
 
-    local result = { xpcall(fn, debug.traceback, destroy) }
+    local result = table.pack(xpcall(fn, debug.traceback, destroy))
 
     pop_scope()
 
     if not result[1] then
-        destroy()
+        if refs[node] then pcall(destroy) end -- a cleanup error must not hide this one
         error(`error while running root():\n\n{result[2]}`, 0)
     end
 
-    return destroy, unpack(result :: any, 2)
+    return destroy, unpack(result :: any, 2, result.n)
 end
 
 return root :: <T...>(fn: (destroy: () -> ()) -> T...) -> (() -> (), T...)

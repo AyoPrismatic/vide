@@ -5,6 +5,7 @@ local get_scope = graph.get_scope
 local push_scope = graph.push_scope
 local pop_scope = graph.pop_scope
 local set_context = graph.set_context
+local destroy = graph.destroy
 
 export type Context<T> = (() -> T) & (<U>(T, () -> U) -> U)
 
@@ -61,6 +62,7 @@ local function context<T>(...: T): Context<T>
             pop_scope()
 
             if not ok then
+                pcall(destroy, new_scope)
                 error(`error while running context:\n\n{result}`, 0)
             end
 

@@ -30,7 +30,7 @@ local function branch<T>(fn: () -> T): (() -> (), T)
     pop_scope()
 
     if not ok then
-        destroy()
+        pcall(destroy) -- a cleanup error must not hide this one
         error(`error while running branch():\n\n{result}`, 0)
     end
 

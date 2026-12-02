@@ -1,7 +1,7 @@
 {
-	"passed": 190,
+	"passed": 194,
 	"failed": 0,
-	"known_failures": 11,
+	"known_failures": 7,
 	"tests": [
 		{"id": "upstream/graph/link nodes", "status": "pass"},
 		{"id": "upstream/graph/rerun linked nodes", "status": "pass"},
@@ -198,10 +198,10 @@
 		{"id": "bug/failed-children-update-does-not-leak-into-the-next", "status": "pass"},
 		{"id": "bug/moving-a-child-between-two-lists-of-one-parent", "status": "pass"},
 		{"id": "bug/untracked-write-to-a-read-source", "status": "pass"},
-		{"id": "bug/root-returns-everything", "status": "known_failure", "note": "upstream bug: values after a nil are dropped"},
-		{"id": "bug/root-reports-the-original-error", "status": "known_failure", "note": "upstream bug: the error of a second destroy or a cleanup hides it"},
-		{"id": "bug/batch-reports-the-setter-error", "status": "known_failure", "note": "upstream bug: an effect error during the flush hides it"},
-		{"id": "bug/failed-context-component-is-destroyed", "status": "known_failure", "note": "upstream bug: its cleanups wait for the parent scope"},
+		{"id": "bug/root-returns-everything", "status": "pass"},
+		{"id": "bug/root-reports-the-original-error", "status": "pass"},
+		{"id": "bug/batch-reports-the-setter-error", "status": "pass"},
+		{"id": "bug/failed-context-component-is-destroyed", "status": "pass"},
 		{"id": "bug/nested-step-inside-a-timeout", "status": "pass"},
 		{"id": "values/duplicates-do-not-hide-a-removed-row", "status": "pass"}
 	]

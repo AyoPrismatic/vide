@@ -762,7 +762,7 @@ test("bug/untracked-write-to-a-read-source", function()
 	quiet()
 end)
 
-known("bug/root-returns-everything", "upstream bug: values after a nil are dropped", function()
+test("bug/root-returns-everything", function()
 	local packed = table.pack(root(function()
 		return nil, nil, 5, nil
 	end))
@@ -770,7 +770,7 @@ known("bug/root-returns-everything", "upstream bug: values after a nil are dropp
 	eq(packed[4], 5)
 end)
 
-known("bug/root-reports-the-original-error", "upstream bug: the error of a second destroy or a cleanup hides it", function()
+test("bug/root-reports-the-original-error", function()
 	throws(function()
 		root(function(destroy)
 			destroy()
@@ -788,7 +788,7 @@ known("bug/root-reports-the-original-error", "upstream bug: the error of a secon
 	quiet()
 end)
 
-known("bug/batch-reports-the-setter-error", "upstream bug: an effect error during the flush hides it", function()
+test("bug/batch-reports-the-setter-error", function()
 	root(function()
 		local a = source(1)
 		effect(function()
@@ -806,7 +806,7 @@ known("bug/batch-reports-the-setter-error", "upstream bug: an effect error durin
 	quiet()
 end)
 
-known("bug/failed-context-component-is-destroyed", "upstream bug: its cleanups wait for the parent scope", function()
+test("bug/failed-context-component-is-destroyed", function()
 	local theme, cleaned = vide.context(1), 0
 	root(function()
 		pcall(theme, 2, function()

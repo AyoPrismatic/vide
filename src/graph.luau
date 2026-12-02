@@ -128,7 +128,13 @@ local function unparent<T>(node: Node<T>)
     local parents = node.parents
 
     for i, parent in parents do
-        find_and_swap_pop(parent, node)
+        -- swap pop, the node is usually the last or the first child
+        local n = #parent
+        local last = parent[n]
+        if last ~= node then
+            parent[if parent[1] == node then 1 else table.find(parent, node) :: number] = last
+        end
+        parent[n] = nil
         parents[i] = nil
     end
 end
@@ -224,11 +230,11 @@ local function try_evaluate_node<T>(node: Node<T>): (boolean, string?)
     else
         local cur_value = node.cache
 
-        local cleanup_err = flush_cleanups(node)
-        local owned_err = destroy_owned(node)
+        local cleanup_err = if node.cleanups then flush_cleanups(node) else nil
+        local owned_err = if node.owned then destroy_owned(node) else nil
 
         push_scope(node)
-        local ok, new_value = xpcall(node.effect :: (T) -> T, effect_traceback, node.cache)
+        local ok, new_value = xpcall(node.effect :: (T) -> T, effect_traceback, cur_value)
         pop_scope()
 
         if not ok then
@@ -248,10 +254,12 @@ end
 
 local function queue_children_for_update<T>(node: SourceNode<T>)
     local i = update_queue.n
-    while node[1] do
+    local child = node[1]
+    while child do
         i += 1
-        update_queue[i] = node[1]
-        unparent(node[1])
+        update_queue[i] = child
+        unparent(child)
+        child = node[1]
     end
     update_queue.n = i
 end

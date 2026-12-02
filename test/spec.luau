@@ -520,5 +520,342 @@ test("module/invalid-members", function()
 	end, "nope is not a valid member of vide")
 end)
 
+-- Found in review, not fixed upstream -----------------------------------------------
+
+known("bug/cleanup-error-in-switch-forgets-the-branch", "upstream bug: the destroyed branch stays and is shown again", function()
+	local key, made, fail = source("a"), 0, true
+	local output
+	root(function()
+		output = vide.switch(key)({
+			a = function()
+				made += 1
+				cleanup(function()
+					if fail then
+						error("boom")
+					end
+				end)
+				return `a{made}`
+			end,
+			b = function()
+				return "b"
+			end,
+		})
+	end)
+	throws(function()
+		key("b")
+	end, "boom")
+	eq(output(), "b")
+	fail = false
+	key("a")
+	eq(output(), "a2")
+	quiet()
+end)
+
+for _, name in { "indexes", "values" } do
+	known(`bug/cleanup-error-in-{name}-destroys-every-row`, "upstream bug: the loop stops and dead rows stay in the output", function()
+		local input, alive, fail = source({ 1, 2, 3 }), 0, true
+		local output
+		root(function()
+			output = vide[name](input, function()
+				alive += 1
+				cleanup(function()
+					alive -= 1
+					if fail then
+						error("boom")
+					end
+				end)
+				return {}
+			end)
+		end)
+		throws(function()
+			input({})
+		end, "boom")
+		eq(alive, 0)
+		eq(#output(), 0)
+		fail = false
+		input({ 1, 2 })
+		eq(alive, 2)
+		eq(#output(), 2)
+		quiet()
+	end)
+
+	known(`bug/failing-row-in-{name}-keeps-the-others`, "upstream bug: rows created before the error never reach the output", function()
+		local input = source({})
+		local output
+		root(function()
+			output = vide[name](input, function(a, b)
+				if (if name == "indexes" then b else a) == 2 then
+					error("boom")
+				end
+				return {}
+			end)
+		end)
+		throws(function()
+			input({ 1, 2 })
+		end, "boom")
+		input({ 1 })
+		eq(#output(), 1)
+		quiet()
+	end)
+
+	known(`bug/failing-row-effect-in-{name}-updates-the-others`, "upstream bug: the error stops the update of the remaining rows", function()
+		local input, seen = source({ "a", "b", "c" }), {}
+		root(function()
+			vide[name](input, function(a, b)
+				local row = if name == "indexes" then b else a
+				local dynamic = if name == "indexes" then a else b
+				effect(function()
+					local value = dynamic()
+					if seen.fail and row == seen.fail then
+						error("boom")
+					end
+					seen[row] = value
+				end)
+				return {}
+			end)
+		end)
+		if name == "indexes" then
+			seen.fail = 1
+			throws(function()
+				input({ "x", "y", "z" })
+			end, "boom")
+			eq(seen[2], "y")
+			eq(seen[3], "z")
+		else
+			seen.fail = "c"
+			throws(function()
+				input({ "c", "a", "b" })
+			end, "boom")
+			eq(seen.a, 2)
+			eq(seen.b, 3)
+		end
+		quiet()
+	end)
+end
+
+known("bug/one-failing-spring-effect-keeps-the-rest-running", "upstream bug: other springs and all delayed destruction stop", function()
+	local seen, output, cleaned = {}, nil, 0
+	local destroy = root(function()
+		for i = 1, 6 do
+			local target = source(0)
+			local spring = vide.spring(target, 1, 1)
+			effect(function()
+				local value = spring()
+				if i % 2 == 0 and value > 0 then
+					error("boom")
+				end
+				seen[i] = value
+			end)
+			target(100)
+		end
+		local shown = source(true)
+		output = vide.show(shown, function()
+			cleanup(function()
+				cleaned += 1
+			end)
+			return "x", 0.1
+		end)
+		shown(false)
+	end)
+	for _ = 1, 30 do
+		pcall(vide.step, 1 / 60)
+	end
+	for i = 1, 5, 2 do
+		eq(seen[i] > 5, true, `spring {i} ({seen[i]})`)
+	end
+	eq(output(), nil)
+	eq(cleaned, 1)
+	destroy()
+end)
+
+known("bug/one-failing-timeout-keeps-the-rest-on-time", "upstream bug: the remaining timeouts wait for the next step", function()
+	local cleaned = 0
+	root(function()
+		for i = 1, 5 do
+			local shown = source(true)
+			vide.show(shown, function()
+				cleanup(function()
+					cleaned += 1
+					error("boom")
+				end)
+				return i, 1
+			end)
+			shown(false)
+		end
+	end)
+	throws(function()
+		vide.step(2)
+	end, "boom")
+	eq(cleaned, 5)
+end)
+
+known("bug/cleanup-that-writes-a-source-does-not-rerun-the-dying-effect", "upstream bug: the effect runs again while it is destroyed, and that run is never cleaned up", function()
+	local a, log, n = source(1), {}, 0
+	local destroy = root(function()
+		effect(function()
+			a()
+			n += 1
+			local me = n
+			table.insert(log, "+" .. me)
+			cleanup(function()
+				table.insert(log, "-" .. me)
+				if me == 1 then
+					a(2)
+				end
+			end)
+		end)
+	end)
+	destroy()
+	deepEq(log, { "+1", "-1" })
+	quiet()
+end)
+
+known("bug/failed-children-update-does-not-leak-into-the-next", "upstream bug: children of the aborted update stay parented", function()
+	root(function()
+		local a, b = create("Frame")({}), create("Frame")({})
+		local kids = source({})
+		local frame = create("Frame")({ kids })
+		pcall(kids, {
+			a,
+			b,
+			function()
+				error("boom")
+			end,
+		})
+		kids({})
+		eq(#frame:GetChildren(), 0)
+	end)
+end)
+
+known("bug/moving-a-child-between-two-lists-of-one-parent", "upstream bug: the list it left unparents it", function()
+	root(function()
+		local child = create("Frame")({})
+		local first, second = source({ child }), source({})
+		local frame = create("Frame")({ first, second })
+		batch(function()
+			first({})
+			second({ child })
+		end)
+		eq(#frame:GetChildren(), 1)
+		batch(function()
+			first({ child })
+			second({})
+		end)
+		eq(#frame:GetChildren(), 1)
+	end)
+end)
+
+known("bug/untracked-write-to-a-read-source", "upstream bug: attempt to call a boolean value", function()
+	root(function()
+		local n, runs = source(0), 0
+		effect(function()
+			runs += 1
+			if n() < 3 then
+				vide.untrack(function()
+					n(n() + 1)
+				end)
+			end
+		end)
+		eq(n(), 3)
+		eq(runs >= 4, true)
+	end)
+	quiet()
+end)
+
+known("bug/root-returns-everything", "upstream bug: values after a nil are dropped", function()
+	local packed = table.pack(root(function()
+		return nil, nil, 5, nil
+	end))
+	eq(packed.n, 5)
+	eq(packed[4], 5)
+end)
+
+known("bug/root-reports-the-original-error", "upstream bug: the error of a second destroy or a cleanup hides it", function()
+	throws(function()
+		root(function(destroy)
+			destroy()
+			error("original")
+		end)
+	end, "original")
+	throws(function()
+		root(function()
+			cleanup(function()
+				error("from cleanup")
+			end)
+			error("original")
+		end)
+	end, "original")
+	quiet()
+end)
+
+known("bug/batch-reports-the-setter-error", "upstream bug: an effect error during the flush hides it", function()
+	root(function()
+		local a = source(1)
+		effect(function()
+			if a() == 2 then
+				error("from effect")
+			end
+		end)
+		throws(function()
+			batch(function()
+				a(2)
+				error("original")
+			end)
+		end, "original")
+	end)
+	quiet()
+end)
+
+known("bug/failed-context-component-is-destroyed", "upstream bug: its cleanups wait for the parent scope", function()
+	local theme, cleaned = vide.context(1), 0
+	root(function()
+		pcall(theme, 2, function()
+			cleanup(function()
+				cleaned += 1
+			end)
+			error("boom")
+		end)
+		eq(cleaned, 1)
+	end)
+	quiet()
+end)
+
+known("bug/nested-step-inside-a-timeout", "upstream bug: attempt to index nil", function()
+	local cleaned = 0
+	root(function()
+		for i = 1, 3 do
+			local shown = source(true)
+			vide.show(shown, function()
+				cleanup(function()
+					cleaned += 1
+					vide.step(1)
+				end)
+				return i, 1
+			end)
+			shown(false)
+		end
+	end)
+	vide.step(2)
+	eq(cleaned, 3)
+end)
+
+-- Two equal values in non-strict mode share one row; the row of a value that is gone must go.
+test("values/duplicates-do-not-hide-a-removed-row", function()
+	local input, alive = source({ "a", "b" }), 0
+	local output
+	root(function()
+		output = vide.values(input, function()
+			alive += 1
+			cleanup(function()
+				alive -= 1
+			end)
+			return {}
+		end)
+	end)
+	input({ "a", "a" })
+	eq(alive, 1)
+	eq(#output(), 1)
+end)
+
 eq(mock.typeof(mock.Instance.new("Frame")), "Instance")
 H.finish("test/tests.json")

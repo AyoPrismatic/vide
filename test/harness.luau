@@ -238,24 +238,47 @@ H.class("BindableEvent", nil, { "Event" })
 
 local methods = {}
 H.methods = methods
--- Per-instance state lives on the instance: a weak-keyed table would keep every instance
--- alive, because its values point back at the keys.
-local DATA = {}
+-- Instances are userdata like in the engine (Vide checks that). Their state lives in their
+-- own metatable: a weak-keyed table would keep every instance alive, because its values
+-- point back at the keys.
 local data = setmetatable({}, {
 	__index = function(_, inst)
-		return rawget(inst, DATA)
-	end,
-	__newindex = function(_, inst, value)
-		rawset(inst, DATA, value)
+		return getmetatable(inst).data
 	end,
 })
 H.data = data
+
+-- Off by default. H.reflect() turns on Lune's reflection database: every real class, its
+-- default property values, and errors for properties that don't exist.
+local reflection
+local function reflected(class, property)
+	local name = class
+	while name do
+		local info = reflection:GetClass(name)
+		if not info then
+			return nil, false
+		end
+		if info.Properties[property] then
+			local own = reflection:GetClass(class)
+			return if own and own.DefaultProperties[property] ~= nil
+				then own.DefaultProperties[property]
+				else info.DefaultProperties[property],
+				true
+		end
+		name = info.Superclass
+	end
+	return nil, false
+end
 
 local function superOf(class)
 	if class == "Instance" then
 		return nil
 	end
-	return classes[class] and classes[class].super or "Instance"
+	if classes[class] then
+		return classes[class].super
+	end
+	local info = reflection and reflection:GetClass(class)
+	return info and info.Superclass or "Instance"
 end
 
 local function isA(class, target)
@@ -305,6 +328,12 @@ function meta.__index(self, key)
 	if d.nilable and d.nilable[key] then
 		return nil
 	end
+	if reflection and type(key) == "string" then
+		local default, exists = reflected(d.class, key)
+		if exists then
+			return default
+		end
+	end
 	error(`{tostring(key)} is not a valid member of {d.class} "{d.props.Name}"`, 2)
 end
 
@@ -353,6 +382,12 @@ function meta.__newindex(self, key, value)
 		return setParent(self, value)
 	end
 	local d = data[self]
+	if reflection and d.props[key] == nil and not d.methods then
+		local _, exists = reflected(d.class, key)
+		if not exists and not (d.nilable and d.nilable[key]) then
+			error(`{tostring(key)} is not a valid member of {d.class} "{d.props.Name}"`, 2)
+		end
+	end
 	local old = d.props[key]
 	d.props[key] = value
 	if value == nil then
@@ -372,7 +407,9 @@ function meta.__tostring(self)
 end
 
 function H.instance(class, name, parent, props)
-	local self = setmetatable({}, meta)
+	local self = newproxy(true)
+	local own = getmetatable(self)
+	own.__index, own.__newindex, own.__tostring = meta.__index, meta.__newindex, meta.__tostring
 	local d = {
 		class = class,
 		props = { Name = name or class, ClassName = class },
@@ -393,7 +430,7 @@ function H.instance(class, name, parent, props)
 	for key, value in props or {} do
 		d.props[key] = value
 	end
-	data[self] = d
+	own.data = d
 	types[self] = "Instance"
 	if parent then
 		setParent(self, parent)
@@ -402,7 +439,7 @@ function H.instance(class, name, parent, props)
 end
 H.Instance = {
 	new = function(class, parent)
-		if not classes[class] then
+		if not classes[class] and not (reflection and reflection:GetClass(class)) then
 			error(`Unable to create an Instance of type "{class}"`, 2)
 		end
 		return H.instance(class, nil, parent)
@@ -689,6 +726,48 @@ H.service("ReplicatedStorage")
 H.service("ServerScriptService")
 H.service("ServerStorage")
 H.service("Workspace")
+
+-- Real classes and datatypes (Vector3, UDim2, Enum, ...) as globals of the loaded modules.
+function H.reflect()
+	local roblox = require("@lune/roblox")
+	reflection = roblox.getReflectionDatabase()
+	for name, value in roblox do
+		if name ~= "Instance" and type(value) ~= "function" then
+			H.globals[name] = value
+		end
+	end
+	for class, events in
+		{
+			GuiObject = {
+				"InputBegan",
+				"InputChanged",
+				"InputEnded",
+				"MouseEnter",
+				"MouseLeave",
+				"MouseMoved",
+				"MouseWheelForward",
+				"MouseWheelBackward",
+				"SelectionGained",
+				"SelectionLost",
+				"TouchTap",
+			},
+			GuiButton = {
+				"Activated",
+				"MouseButton1Click",
+				"MouseButton1Down",
+				"MouseButton1Up",
+				"MouseButton2Click",
+				"MouseButton2Down",
+				"MouseButton2Up",
+			},
+			TextBox = { "FocusLost", "Focused", "ReturnPressedFromOnScreenKeyboard" },
+			UIDragDetector = { "DragStart", "DragContinue", "DragEnd" },
+		}
+	do
+		classes[class] = { super = reflection:GetClass(class).Superclass, events = events, props = {} }
+	end
+	return roblox
+end
 
 -- Module loading --------------------------------------------------------------
 

@@ -134,8 +134,9 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
         ;(instance :: any)[event_name]:Connect(event_listener)
     end
 
-    for _, action in actions do
-        action.callback(instance)
+    -- A generalized loop scans unused capacity left by earlier large calls.
+    for i = 1, #actions do
+        actions[i].callback(instance)
     end
 
     local parent = caches.parent
@@ -147,11 +148,11 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
         end
     end
 
-    table.clear(events)
-    table.clear(actions)
+    -- Clearing scans capacity too. The property loop already emptied nested_stack.
+    if events[1] ~= nil then table.clear(events) end
+    if actions[1] ~= nil then table.clear(actions) end
     caches.parent = nil
-    table.clear(nested_debug)
-    table.clear(nested_stack)
+    if next(nested_debug) ~= nil then table.clear(nested_debug) end -- not flags.strict: it can change mid-call
 
     return_cache(caches)
 

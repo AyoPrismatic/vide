@@ -2485,6 +2485,59 @@ TEST("actions", function()
     end
 end)
 
+TEST("apply() cache reuse", function()
+    CASE "ordered actions and isolated properties after a large apply"
+    local log = {}
+    local function record(i: number)
+        return action(function()
+            table.insert(log, i)
+        end, i)
+    end
+
+    local properties: { [unknown]: unknown } = { Parent = Instance.new("Frame") }
+    local expected = {}
+    for i = 1, 200 do
+        properties[i] = { ["P" .. i] = i, record(i) }
+        expected[i] = i
+    end
+
+    local large = Instance.new("Frame") :: any
+    apply(large)(properties)
+    CHECK(testkit.seq(log, expected))
+    CHECK(large.P1 == 1 and large.P200 == 200)
+
+    table.clear(log)
+    local small = Instance.new("Frame") :: any
+    apply(small)({ { P1 = "small", record(2), record(1) } })
+    CHECK(testkit.seq(log, { 1, 2 }))
+    CHECK(small.P1 == "small" and small.P200 == nil and small.Parent == nil)
+    CHECK(large.P1 == 1)
+
+    table.clear(log)
+    apply(Instance.new("Frame"))({})
+    CHECK(#log == 0)
+
+    CASE "nested apply keeps listeners and strict checks isolated"
+    local outer = Instance.new("Frame") :: any
+    local inner = Instance.new("Frame") :: any
+    outer.Signal = Signal.new()
+    inner.Signal = Signal.new()
+    vide.strict = true
+    apply(outer)({
+        Signal = function() end,
+        { Title = "outer" },
+        action(function()
+            apply(inner)({ { Title = "inner", record(1) } })
+        end, 1),
+        record(2),
+    })
+    apply(inner)({ { Title = "after" } })
+    vide.strict = false
+    CHECK(testkit.seq(log, { 1, 2 }))
+    CHECK(#outer.Signal.connections == 1 and #inner.Signal.connections == 0)
+    CHECK(outer.Title == "outer" and inner.Title == "after")
+end)
+
 TEST("changed()", wrap_root(function()
     do CASE "outputs"
         local output = source(nil)

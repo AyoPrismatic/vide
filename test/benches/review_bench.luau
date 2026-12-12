@@ -284,4 +284,23 @@ H.bench(base, now, {
 			destroy()
 		end,
 	},
+	-- Keep last so the oversized buffers do not affect other benchmarks.
+	{
+		"apply cache: small x2000 after large",
+		rooted(function(vide)
+			local apply = vide.apply(vide.create("Frame")({}))
+			local properties = {}
+			for i = 1, 1024 do
+				properties[2 * i - 1] = {}
+				properties[2 * i] = vide.action(none, i)
+			end
+			apply(properties)
+			return apply
+		end),
+		function(_, apply)
+			for _ = 1, N do
+				apply({ Name = "a" })
+			end
+		end,
+	},
 }, 11)

@@ -1,5 +1,5 @@
 {
-	"passed": 220,
+	"passed": 222,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -99,6 +99,8 @@
 		{"id": "upstream/actions/run action", "status": "pass"},
 		{"id": "upstream/actions/priorities", "status": "pass"},
 		{"id": "upstream/actions/non-consecutive priorities", "status": "pass"},
+		{"id": "upstream/apply() cache reuse/ordered actions and isolated properties after a large apply", "status": "pass"},
+		{"id": "upstream/apply() cache reuse/nested apply keeps listeners and strict checks isolated", "status": "pass"},
 		{"id": "upstream/changed()/outputs", "status": "pass"},
 		{"id": "upstream/changed()/connection disconnected", "status": "pass"},
 		{"id": "upstream/batch()/evaluation deferred", "status": "pass"},
@@ -134,7 +136,7 @@
 		{"id": "upstream/strict/destruction of active scope", "status": "pass"},
 		{"id": "upstream/strict/destruction of active scope in indexes", "status": "pass"},
 		{"id": "upstream/strict/destruction of active scope in values", "status": "pass"},
-		{"id": "upstream/test/tests.luau exits cleanly (131 cases)", "status": "pass"},
+		{"id": "upstream/test/tests.luau exits cleanly (133 cases)", "status": "pass"},
 		{"id": "graph/fuzz-1", "status": "pass"},
 		{"id": "graph/fuzz-2", "status": "pass"},
 		{"id": "graph/fuzz-3", "status": "pass"},

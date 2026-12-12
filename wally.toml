@@ -2,7 +2,7 @@
 name = "ayoprismatic/vide"
 description = "AI-improved fork of Vide (centau/vide), a reactive Luau library for creating UI. Changes were made with AI assistance; not affiliated with or endorsed by the upstream author."
 license = "MIT"
-version = "1.0.0"
+version = "1.0.1"
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 authors = ["centau (original Vide)", "AyoPrismatic (fork, AI-assisted improvements)"]

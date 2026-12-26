@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 --------------------------------------------------------------------------------
 
-## Unreleased
+## ayoprismatic/vide 1.0.2
 
 - Restored the upstream `Instances` and `Properties<T>` type exports and the expanded
   set of UI, styling and value classes for `create` (#79, #92, #93, #94). Updated the

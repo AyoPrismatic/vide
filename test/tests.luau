@@ -1,14 +1,18 @@
+--!strict
+--!optimize 2
+
 local testkit = require "./testkit"
 local TEST, CASE, CHECK, FINISH = testkit.test()
 
 local mock = require "./mock"
 local Instance, Signal = mock.Instance, mock.Signal
-local Vector2, UDim2 = mock.Vector2, mock.UDim2
 
 local vide = require "../../vide"
     local root = vide.root
     local mount = vide.mount
     local create = vide.create
+    -- The mock also accepts legacy two-argument calls and arbitrary test properties.
+    local mockCreate = vide.create :: mock.Create
     local source = vide.source
     local effect = vide.effect
     local derive = vide.derive
@@ -70,7 +74,7 @@ TEST("graph", function()
     end
 
     local function scope(owner: Node<any>?)
-        return create_node(owner or false, false, false)
+        return create_node(owner or false, false, false :: any)
     end
 
     local function cleanup(fn: () -> ())
@@ -647,7 +651,7 @@ TEST("effect()", wrap_root(function()
         end)
 
         CHECK(count == 1)
-        CHECK(not pcall(src, 1))
+        CHECK(not pcall(src :: (number) -> number, 1))
         CHECK(count == 2)
         src(2)
         CHECK(count == 3)
@@ -715,10 +719,10 @@ TEST("cleanup()", wrap_root(function()
 
         root(function(destroy)
             effect(function()
-                cleanup { disconnect = function() ran.disconnect = true end }
-                cleanup { Disconnect = function() ran.Disconnect = true end }
-                cleanup { destroy = function() ran.destroy = true end }
-                cleanup { Destroy = function() ran.Destroy = true end }
+                cleanup { disconnect = function(_) ran.disconnect = true end }
+                cleanup { Disconnect = function(_) ran.Disconnect = true end }
+                cleanup { destroy = function(_) ran.destroy = true end }
+                cleanup { Destroy = function(_) ran.Destroy = true end }
                 destroy()
             end)
         end)
@@ -736,7 +740,7 @@ TEST("cleanup()", wrap_root(function()
         local count = 0
 
         local destroy = root(function()
-            cleanup(function() error("cleanup error") end)
+            cleanup(function(): () error("cleanup error") end)
             cleanup(function() cleaned = true end)
             effect(function()
                 src()
@@ -763,7 +767,7 @@ TEST("cleanup()", wrap_root(function()
             count += 1
         end)
 
-        CHECK(not pcall(src, 1))
+        CHECK(not pcall(src :: (number) -> number, 1))
         CHECK(count == 2)
         src(2)
         CHECK(count == 3)
@@ -772,14 +776,14 @@ end))
 
 TEST("create()", wrap_root(function()
     do CASE "create(\"ClassName\", props) syntax"
-        local frame = create("Frame", { BackgroundTransparency = 0.5, Name = "Foo" })
+        local frame = mockCreate("Frame", { BackgroundTransparency = 0.5, Name = "Foo" })
         CHECK(frame.BackgroundTransparency == 0.5)
         CHECK(frame.Name == "Foo")
     end
 
     do CASE "create(Instance, props) syntax"
-        local frame0 = create("Frame", { BackgroundTransparency = 0.5, Name = "Foo" })
-        local frame = create(frame0, { BackgroundTransparency = 1 })
+        local frame0 = mockCreate("Frame", { BackgroundTransparency = 0.5, Name = "Foo" })
+        local frame = mockCreate(frame0, { BackgroundTransparency = 1 })
         CHECK(frame.BackgroundTransparency == 1)
         CHECK(frame.Name == "Foo")
     end
@@ -811,7 +815,7 @@ TEST("create()", wrap_root(function()
 
     do CASE "set nested parent"
         local frame = create "Frame" {}
-        local text = create "TextLavel" { { Parent = frame } }
+        local text = create "TextLabel" { { Parent = frame } }
         CHECK(frame:GetChildren()[1] == text)
         CHECK(text.Parent == frame)
     end
@@ -915,7 +919,7 @@ TEST("create()", wrap_root(function()
         local destroy = mount(function()
             local src = source(0)
 
-            return create "TextLabel" {
+            mockCreate "TextLabel" {
                 Text = function()
                     cleanup(function()
                         count += 1
@@ -1012,7 +1016,7 @@ TEST("create()", wrap_root(function()
         local to_apply = {
             { a = 1 },
             set_test_to_true,
-            b = function() f2 = create "Frame" { a = 2 } end,
+            b = function() f2 = mockCreate "Frame" { a = 2 } end,
         } :: { [number|string]: unknown }
 
         -- do -- confirm iteration order
@@ -1023,7 +1027,7 @@ TEST("create()", wrap_root(function()
         --     assert(t[1] == "a")
         -- end
 
-        local f = create "Frame" (to_apply)
+        local f = mockCreate "Frame" (to_apply)
 
         CHECK((f :: any).a == 1)
         CHECK((f :: any).test == true )
@@ -1038,11 +1042,12 @@ TEST("create()", wrap_root(function()
         local d = create "Frame" { Name = "d" }
         local e = create "Frame" { Name = "e" }
         
-        local children = source {
+        type Child = Frame | { Child }
+        local children = source({
             a,
             { b, c, { d } },
             { { e } }
-        }
+        } :: { Child })
         
         local obj = create "Frame" {
             children
@@ -1143,7 +1148,7 @@ TEST("create()", wrap_root(function()
             local data = setmetatable({}, {})
             local proxy = setmetatable({}, { __mode = "v" })
 
-            local ref = setmetatable({}, { __mode = "v" })
+            local ref = setmetatable({} :: { [any]: any }, { __mode = "v" })
 
             --proxy.data = data --? (this line should not affect outcome)
             -- `data` strongly references `proxy`
@@ -1241,13 +1246,14 @@ TEST("show()", wrap_root(function()
         local branch = 0
 
         local weapon = source(nil :: Weapon?)
+        local readWeapon: () -> Weapon? = weapon
 
         effect(function()
-            weapon()
+            readWeapon()
         end)
 
         effect(function()
-            weapon()
+            readWeapon()
         end)
 
         show(weapon, function(weapon: () -> Weapon)
@@ -1272,11 +1278,11 @@ TEST("show()", wrap_root(function()
         end)
 
         effect(function()
-            weapon()
+            readWeapon()
         end)
 
         effect(function()
-            weapon()
+            readWeapon()
         end)
 
         branch = 1
@@ -1354,8 +1360,8 @@ TEST("show()", wrap_root(function()
         local input = source(false)
 
         local obj = {}
-        local value_upval
-        local present_upval
+        local value_upval: () -> boolean
+        local present_upval: () -> boolean
         local cleaned = false
 
         local output = show(input, function(value, present)
@@ -1401,8 +1407,8 @@ TEST("show()", wrap_root(function()
         local input = source(false)
 
         local obj = {}
-        local value_upval
-        local present_upval
+        local value_upval: () -> boolean
+        local present_upval: () -> boolean
         local cleaned = false
 
         local output = show(input, function(value, present)
@@ -1455,12 +1461,12 @@ TEST("show()", wrap_root(function()
         local input = source(false)
 
         local obj = {}
-        local value_upval
-        local present_upval
+        local value_upval: () -> boolean
+        local present_upval: () -> boolean
         local cleaned = false
 
         local obj_fallback = {}
-        local present_fallback_upval
+        local present_fallback_upval: () -> boolean
         local cleaned_fallback = false
 
         local output = show(input, function(value, present)
@@ -1485,7 +1491,8 @@ TEST("show()", wrap_root(function()
 
         input(true)
 
-        CHECK(type(output() == "table") and table.find(output(), obj) and table.find(output(), obj_fallback))
+        local both = output()
+        CHECK(type(both) == "table" and table.find(both :: {{}}, obj) and table.find(both :: {{}}, obj_fallback))
         CHECK(value_upval() == true)
         CHECK(present_upval() == true)
         CHECK(not cleaned)
@@ -2223,7 +2230,7 @@ TEST("spring()", wrap_root(function()
         local input = source(10)
         local output = spring(input, 1, 1)
 
-        local _label = create "TextLabel" {
+        local _label = mockCreate "TextLabel" {
             Text = output
         }
 
@@ -2413,11 +2420,11 @@ TEST("untrack()", wrap_root(function()
 end))
 
 TEST("events", function()
-    local function Thing(props)
+    local function Thing(props: { [any]: any })
         local instance = Instance.new("Thing")
         instance.Signal = Signal.new()
 
-        local clone = create(instance)(props)
+        local clone = mockCreate(instance)(props)
 
         return clone
     end
@@ -2540,25 +2547,26 @@ end)
 
 TEST("changed()", wrap_root(function()
     do CASE "outputs"
-        local output = source(nil)
+        local output = source(nil :: string?)
+        local readOutput: () -> string? = output
 
         local text = create "TextLabel" {
             Text = "a",
-            changed("Text", output)
+            changed("Text", output :: (string?) -> string?)
         }
 
-        CHECK(output() == "a")
+        CHECK(readOutput() == "a")
         text.Text = "b"
-        CHECK(output() == "b")
+        CHECK(readOutput() == "b")
     end
 
     do CASE "connection disconnected"
         local _, text, destroy = root(function(destroy)
-            local output = source(nil)
+            local output = source(nil :: string?)
 
             return create "TextLabel" {
                 Text = "a",
-                changed("Text", output)
+                changed("Text", output :: (string?) -> string?)
             }, destroy
         end)
 
@@ -2882,6 +2890,7 @@ end))
 TEST("context()", function()
     do CASE "set context"
         local ctx = context()
+        CHECK(ctx() == nil) -- the fork permits an unset context without a default
 
         root(function()
             ctx(1, function()
@@ -2953,13 +2962,13 @@ TEST("context()", function()
     end
 
     do CASE "nil context"
-        local ctx = context(nil)
+        local ctx = context(nil :: boolean?)
 
         root(function()
             CHECK(ctx() == nil)
             ctx(nil, function()
                 CHECK(ctx() == nil)
-                ctx(true :: any, function()
+                ctx(true, function()
                     CHECK(ctx() == true)
                     ctx(nil, function()
                         effect(function()
@@ -3254,12 +3263,12 @@ TEST("strict", wrap_root(function()
     end
 
     do CASE "error with a non-string value"
-        local ok, err = pcall(effect, function()
+        local ok, err = pcall(effect :: (() -> ()) -> ...unknown, function(): ()
             error({})
         end)
 
         CHECK(not ok)
-        CHECK(string.find(err, "table: "))
+        CHECK(string.find(tostring(err), "table: "))
     end
 
     do CASE "duplicate properties"
@@ -3338,7 +3347,7 @@ TEST("strict", wrap_root(function()
             if v > 0 then src(v + 1) end
         end)
 
-        CHECK(not pcall(src, 1))
+        CHECK(not pcall(src :: (number) -> number, 1))
         CHECK(count < 100)
     end
 

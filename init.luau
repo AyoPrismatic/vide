@@ -1,8 +1,13 @@
+--!strict
+--!optimize 2
+
 local vide = require "@self/src/lib"
 
 export type source<T> = vide.source<T>
 export type Source<T> = vide.Source<T>
 export type context<T> = vide.context<T>
 export type Context<T> = vide.Context<T>
+export type Instances = vide.Instances
+export type Properties<T> = vide.Properties<T>
 
 return vide

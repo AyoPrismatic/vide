@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 type SourceNode<T> = graph.SourceNode<T>
@@ -237,23 +240,12 @@ local function spring<T>(source: () -> T, period: number?, damping_ratio: number
     end, config
 end
 
--- calculates a float tolerance, based on the magnitude of the float
-local function get_min_step(x: number): number
-    return x/TOLERANCE_FACTOR
-end
-local function get_min_vector_step(direction: vector): vector
-    return vector.create(
-        get_min_step(direction.x),
-        get_min_step(direction.y),
-        get_min_step(direction.z)
-    )
-end
-
 -- relative to the distance travelled, with a floor so springs can still settle at zero and large goals
 local function get_tolerance(x0: vector, x1: vector): vector
     return vector.max(vector.max(vector.abs(x0 - x1), vector.abs(x1))/TOLERANCE_FACTOR, MIN_TOLERANCE)
 end
 
+@native
 local function step_springs(dt: number)
     for s in springs do
         local k = s.k
@@ -318,8 +310,10 @@ local function update_spring_sources()
             output.cache = vec6_to_type[typeof(data.source_value)](x_123, x_456)
         end
 
-        local ok, err = pcall(update_descendants, output)
-        if not ok then first_err = first_err or err :: any end
+        if output[1] then
+            local ok, err = pcall(update_descendants, output)
+            if not ok then first_err = first_err or err :: any end
+        end
     end
 
     if first_err then error(first_err, 0) end

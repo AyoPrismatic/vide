@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 local create_node = graph.create_node
@@ -25,14 +28,16 @@ end
 
 -- which children effect parented an instance last, an instance can move to another effect's
 -- list while both belong to the same parent
-local claims: { [Instance]: unknown } = setmetatable({} :: any, { __mode = "kv" })
+local claims = setmetatable({} :: { [Instance]: unknown }, { __mode = "kv" })
+
+export type Child = Instance | { Child } | () -> Child
 
 type ChildrenState = {
     instance: Instance,
     cur_children_set: { [Instance]: true },
     new_children_set: { [Instance]: true },
     updating: boolean, -- still true if the last update errored
-    source: () -> Instance | { Instance }
+    source: () -> Child
 }
 
 local function release_children(p: ChildrenState)
@@ -56,8 +61,9 @@ local function update_children_effect(p: ChildrenState)
 
     local new_children = p.source() -- all (and only) children that should be parented after this update
     
-    local function process_child(child: Instance | { Instance })
-        if type(child) == "userdata" then
+    local function process_child(value: Child)
+        if type(value) == "userdata" then
+            local child = value :: Instance
             if new_children_set[child] then return end -- stops redundant reparenting
 
             if not cur_children_set[child] then
@@ -68,17 +74,17 @@ local function update_children_effect(p: ChildrenState)
             end
 
             new_children_set[child] = true -- record child set from this update
-        elseif type(child) == "table" then
-            for _, child in child do
+        elseif type(value) == "table" then
+            for _, child in value do
                 process_child(child)
             end
-        elseif type(child) == "function" then
-            local state = {
+        elseif type(value) == "function" then
+            local state: ChildrenState = {
                 instance = p.instance,
                 cur_children_set = {},
                 new_children_set = {},
                 updating = false,
-                source = child
+                source = value :: () -> Child
             }
             local node = create_node(assert(get_scope()), update_children_effect, state)
 
@@ -127,7 +133,7 @@ return {
     end,
 
     children = function(instance, children)
-        local state = {
+        local state: ChildrenState = {
             instance = instance,
             cur_children_set = {},
             new_children_set = {},

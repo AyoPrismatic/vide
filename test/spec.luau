@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Extra Vide spec. Run from the repo root: `lune run test/spec` (optional arg: id filter).
 -- First runs the upstream suite (test/tests.luau) with the real luau binary (LUAU=<path> or
 -- `luau` on PATH) and records every case, then covers invariants the upstream suite leaves
@@ -6,12 +8,17 @@
 -- Results by id go to test/tests.json.
 
 local H = require("./harness")
-local test, known, eq, deepEq, throws = H.test, H.known, H.eq, H.deepEq, H.throws
+local test, eq, deepEq, throws = H.test, H.eq, H.deepEq, H.throws
 local vide = require("../src/lib")
 local graph = require("../src/graph")
 local mock = require("./mock")
 local root, source, derive, effect = vide.root, vide.source, vide.derive, vide.effect
 local create, cleanup, batch = vide.create, vide.cleanup, vide.batch
+local mockCreate = vide.create :: mock.Create
+
+-- These parameterized tests exercise multiple component signatures with the same body.
+type Rows = (input: () -> any, component: (...any) -> ...any) -> () -> any
+local rows: { [string]: Rows } = { indexes = vide.indexes, values = vide.values, show = vide.show }
 
 if not H.filtered then
 	H.testkit("test/tests.luau")
@@ -36,14 +43,17 @@ end
 for seed = 1, 20 do
 	test(`graph/fuzz-{seed}`, function()
 		local x = seed * 7919
-		local function rand(n)
+		local function rand(n: number): number
 			x = (x * 1103515245 + 12345) % 2147483648
 			return (x // 65536) % n + 1
 		end
 		for _, strict in { false, true } do
 			vide.strict = strict
 			local destroy = root(function()
-				local nodes, compute, seen = {}, {}, {}
+				local nodes: { () -> number } = {}
+				local setters: { (number) -> () } = {}
+				local compute: { () -> number } = {}
+				local seen: { number } = {}
 				for i = 1, 5 do
 					local value = rand(100)
 					local set = source(value)
@@ -51,7 +61,7 @@ for seed = 1, 20 do
 					compute[i] = function()
 						return value
 					end
-					nodes[-i] = function(new)
+					setters[i] = function(new)
 						value = new
 						set(new)
 					end
@@ -59,7 +69,7 @@ for seed = 1, 20 do
 				for i = 6, 25 do
 					local a, b, c = rand(i - 1), rand(i - 1), rand(i - 1)
 					local kind = rand(3)
-					local function run(get)
+					local function run(get: (number) -> number): number
 						return if kind == 1
 							then get(a) + get(b)
 							elseif kind == 2 then (if get(a) % 2 == 0 then get(b) else get(c)) -- dynamic dependency
@@ -83,11 +93,11 @@ for seed = 1, 20 do
 					if rand(3) == 1 then
 						batch(function()
 							for _ = 1, 3 do
-								nodes[-rand(5)](rand(100))
+								setters[rand(5)](rand(100))
 							end
 						end)
 					else
-						nodes[-rand(5)](rand(100))
+						setters[rand(5)](rand(100))
 					end
 					for i = 6, 25 do
 						eq(nodes[i](), compute[i](), `node {i}`)
@@ -150,7 +160,7 @@ end)
 
 test("graph/same-primitive-does-not-update", function()
 	root(function()
-		local a, runs = source(1), 0
+		local a, runs = source(1 :: number | {}), 0
 		effect(function()
 			a()
 			runs += 1
@@ -196,7 +206,7 @@ test("error/root-and-effect-errors-keep-the-stack-clean", function()
 	end, "boom")
 	throws(function()
 		root(function()
-			effect(function()
+			effect(function(): ()
 				error("bang")
 			end)
 		end)
@@ -235,7 +245,7 @@ test("bug/cleanup-error-still-destroys-everything", function()
 		cleanup(function()
 			table.insert(log, 1)
 		end)
-		cleanup(function()
+		cleanup(function(): ()
 			error("boom")
 		end)
 		cleanup(function()
@@ -278,15 +288,15 @@ for _, name in { "indexes", "values" } do
 	for seed = 1, 5 do
 		test(`{name}/fuzz-{seed}`, function()
 			local x = seed * 104729
-			local function rand(n)
+			local function rand(n: number): number
 				x = (x * 1103515245 + 12345) % 2147483648
 				return (x // 65536) % n + 1
 			end
 			local alive = 0
 			local input = source({})
-			local output
+			local output: () -> { () -> string }
 			local destroy = root(function()
-				output = vide[name](input, function(a, b)
+				output = rows[name](input, function(a, b)
 					alive += 1
 					cleanup(function()
 						alive -= 1
@@ -324,7 +334,7 @@ test("switch/destroys-the-old-branch-first", function()
 	local log = {}
 	local key = source("a")
 	root(function()
-		local function branch(name)
+		local function branch(name: string)
 			return function()
 				table.insert(log, "+" .. name)
 				cleanup(function()
@@ -347,10 +357,10 @@ end)
 test("bug/delayed-cleanup-error-updates-the-output", function()
 	for _, name in { "indexes", "values", "show" } do
 		local input = source(if name == "show" then true else { 1 })
-		local output
+		local output: () -> unknown
 		root(function()
-			output = vide[name](input, function()
-				cleanup(function()
+			output = rows[name](input, function()
+				cleanup(function(): ()
 					error("boom")
 				end)
 				return "component", 1
@@ -389,7 +399,7 @@ test("bug/actions-run-in-priority-order", function()
 	root(function()
 		for _ = 1, 20 do
 			local log = {}
-			local function action(priority)
+			local function action(priority: number)
 				return vide.action(function()
 					table.insert(log, priority)
 				end, priority)
@@ -414,7 +424,7 @@ end)
 
 test("create/nested-create-inside-properties", function()
 	root(function()
-		local frame = create("Frame")({
+		local frame = mockCreate("Frame")({
 			Name = "outer",
 			create("Frame")({
 				Name = "inner",
@@ -422,7 +432,7 @@ test("create/nested-create-inside-properties", function()
 			}),
 			{ Title = "x", { Other = "y" } },
 		})
-		local inner = frame:FindFirstChild("inner")
+		local inner = assert(frame:FindFirstChild("inner"))
 		eq(inner.Size, 5)
 		local deep = inner:FindFirstChild("deep")
 		eq(deep ~= nil and deep.Name, "deep")
@@ -435,7 +445,7 @@ test("create/error-in-properties-does-not-leak-into-the-next", function()
 	root(function()
 		local ran = false
 		pcall(function()
-			create("Frame")({
+			mockCreate("Frame")({
 				vide.action(function()
 					ran = true
 				end),
@@ -451,7 +461,7 @@ end)
 test("create/reactive-property-and-children", function()
 	root(function(destroy)
 		local title, kids = source("a"), source({})
-		local frame = create("Frame")({ Title = title, kids })
+		local frame = mockCreate("Frame")({ Title = title, kids })
 		eq(frame.Title, "a")
 		title("b")
 		eq(frame.Title, "b")
@@ -495,7 +505,7 @@ test("bug/spring-to-zero-finishes", function()
 end)
 
 test("context/nesting", function()
-	local theme = vide.context("default")
+	local theme = vide.context("default" :: string?)
 	root(function()
 		eq(theme(), "default")
 		theme("light", function()
@@ -513,10 +523,10 @@ end)
 
 test("module/invalid-members", function()
 	throws(function()
-		return vide.nope
+		return (vide :: { [string]: unknown }).nope
 	end, "nope is not a valid member of vide")
 	throws(function()
-		vide.nope = 1
+		(vide :: { [string]: unknown }).nope = 1
 	end, "nope is not a valid member of vide")
 end)
 
@@ -524,7 +534,7 @@ end)
 
 test("bug/cleanup-error-in-switch-forgets-the-branch", function()
 	local key, made, fail = source("a"), 0, true
-	local output
+	local output: () -> unknown
 	root(function()
 		output = vide.switch(key)({
 			a = function()
@@ -554,9 +564,9 @@ end)
 for _, name in { "indexes", "values" } do
 	test(`bug/cleanup-error-in-{name}-destroys-every-row`, function()
 		local input, alive, fail = source({ 1, 2, 3 }), 0, true
-		local output
+		local output: () -> { {} }
 		root(function()
-			output = vide[name](input, function()
+			output = rows[name](input, function()
 				alive += 1
 				cleanup(function()
 					alive -= 1
@@ -581,9 +591,9 @@ for _, name in { "indexes", "values" } do
 
 	test(`bug/failing-row-in-{name}-keeps-the-others`, function()
 		local input = source({})
-		local output
+		local output: () -> { {} }
 		root(function()
-			output = vide[name](input, function(a, b)
+			output = rows[name](input, function(a, b)
 				if (if name == "indexes" then b else a) == 2 then
 					error("boom")
 				end
@@ -599,9 +609,10 @@ for _, name in { "indexes", "values" } do
 	end)
 
 	test(`bug/failing-row-effect-in-{name}-updates-the-others`, function()
-		local input, seen = source({ "a", "b", "c" }), {}
+		local input = source({ "a", "b", "c" })
+		local seen: { [string | number]: string | number } = {}
 		root(function()
-			vide[name](input, function(a, b)
+			rows[name](input, function(a, b)
 				local row = if name == "indexes" then b else a
 				local dynamic = if name == "indexes" then a else b
 				effect(function()
@@ -634,7 +645,8 @@ for _, name in { "indexes", "values" } do
 end
 
 test("bug/one-failing-spring-effect-keeps-the-rest-running", function()
-	local seen, output, cleaned = {}, nil, 0
+	local seen, cleaned = {}, 0
+	local output: () -> unknown
 	local destroy = root(function()
 		for i = 1, 6 do
 			local target = source(0)
@@ -674,7 +686,7 @@ test("bug/one-failing-timeout-keeps-the-rest-on-time", function()
 		for i = 1, 5 do
 			local shown = source(true)
 			vide.show(shown, function()
-				cleanup(function()
+				cleanup(function(): ()
 					cleaned += 1
 					error("boom")
 				end)
@@ -715,7 +727,7 @@ test("bug/failed-children-update-does-not-leak-into-the-next", function()
 		local a, b = create("Frame")({}), create("Frame")({})
 		local kids = source({})
 		local frame = create("Frame")({ kids })
-		pcall(kids, {
+		pcall(kids :: ({any}) -> {any}, {
 			a,
 			b,
 			function()
@@ -779,7 +791,7 @@ test("bug/root-reports-the-original-error", function()
 	end, "original")
 	throws(function()
 		root(function()
-			cleanup(function()
+			cleanup(function(): ()
 				error("from cleanup")
 			end)
 			error("original")
@@ -809,7 +821,7 @@ end)
 test("bug/failed-context-component-is-destroyed", function()
 	local theme, cleaned = vide.context(1), 0
 	root(function()
-		pcall(theme, 2, function()
+		pcall(theme :: (number, () -> ()) -> (), 2, function(): ()
 			cleanup(function()
 				cleaned += 1
 			end)
@@ -842,7 +854,7 @@ end)
 -- Two equal values in non-strict mode share one row; the row of a value that is gone must go.
 test("values/duplicates-do-not-hide-a-removed-row", function()
 	local input, alive = source({ "a", "b" }), 0
-	local output
+	local output: () -> { {} }
 	root(function()
 		output = vide.values(input, function()
 			alive += 1
@@ -879,7 +891,8 @@ test("bug/nested-untracked-writes", function()
 end)
 
 test("bug/cleanup-that-destroys-the-root-during-a-rerun", function()
-	local a, runs, cleaned, destroy = source(1), 0, 0, nil
+	local a, runs, cleaned = source(1), 0, 0
+	local destroy: () -> ()
 	destroy = root(function()
 		effect(function()
 			a()
@@ -890,7 +903,7 @@ test("bug/cleanup-that-destroys-the-root-during-a-rerun", function()
 			end)
 		end)
 	end)
-	pcall(a, 2)
+	pcall(a :: (number) -> number, 2)
 	a(3)
 	eq(runs, 1)
 	eq(cleaned, 1)
@@ -908,9 +921,9 @@ test("bug/failed-children-are-released-on-destroy", function()
 			local kids = source(if case == "first" then { a, b, bad } else {})
 			pcall(vide.apply(frame), { kids })
 			if case == "later" then
-				pcall(kids, { a, b, bad })
+				pcall(kids :: ({any}) -> {any}, { a, b, bad })
 			elseif case == "nested" then
-				pcall(kids, {
+				pcall(kids :: ({any}) -> {any}, {
 					function()
 						return { a, b, bad }
 					end,
@@ -941,7 +954,8 @@ end)
 for _, name in { "indexes", "values", "switch" } do
 	test(`bug/delayed-cleanup-that-brings-its-row-back-{name}`, function()
 		local input = source(if name == "switch" then "a" else { "a" })
-		local output, made = nil, 0
+		local output: () -> unknown
+		local made = 0
 		root(function()
 			local function component()
 				made += 1
@@ -955,25 +969,26 @@ for _, name in { "indexes", "values", "switch" } do
 			end
 			output = if name == "switch"
 				then vide.switch(input)({ a = component })
-				else vide[name](input, component)
+				else rows[name](input, component)
 		end)
 		input(if name == "switch" then "gone" else {})
 		vide.step(2)
 		local out = output()
-		eq(if type(out) == "table" then out[1] else out, "row2")
+		eq(if type(out) == "table" then (out :: {string})[1] else out, "row2")
 		quiet()
 	end)
 
 	test(`bug/delayed-rows-stop-with-their-root-{name}`, function()
 		local input = source(if name == "switch" then "a" else { "a" })
-		local output, updates = nil, 0
+		local output: () -> unknown
+		local updates = 0
 		local destroy = root(function()
 			local function component()
 				return "row", 1
 			end
 			output = if name == "switch"
 				then vide.switch(input)({ a = component })
-				else vide[name](input, component)
+				else rows[name](input, component)
 		end)
 		input(if name == "switch" then "gone" else {})
 		local destroyObserver = root(function()
@@ -991,7 +1006,7 @@ end
 
 test("bug/failing-switch-branch-clears-the-output", function()
 	local key = source("a")
-	local output
+	local output: () -> unknown
 	root(function()
 		output = vide.switch(key)({
 			a = function()
@@ -1011,9 +1026,9 @@ end)
 for _, name in { "indexes", "values" } do
 	test(`bug/failing-component-in-{name}-still-updates-the-rest`, function()
 		local input, alive = source({ 9 }), {}
-		local output
+		local output: () -> { number }
 		root(function()
-			output = vide[name](input, function(a, b)
+			output = rows[name](input, function(a, b)
 				local value = if name == "indexes" then a() else a
 				if value == 2 then
 					error("boom")
@@ -1087,7 +1102,7 @@ test("bug/indexes-with-a-custom-iterator", function()
 		end,
 	})
 	local input = source(data)
-	local output
+	local output: () -> { unknown }
 	root(function()
 		output = vide.indexes(input, function(value)
 			return value
@@ -1106,7 +1121,7 @@ test("bug/switch-compares-keys-by-identity", function()
 		end,
 	}
 	local a, b = setmetatable({}, meta), setmetatable({}, meta)
-	local key, alive = source(a), 0
+	local key, alive = source(a :: {}), 0
 	root(function()
 		local function component()
 			alive += 1

@@ -1,4 +1,7 @@
-local typeof = Instance and typeof or require "../test/mock".typeof :: never
+--!strict
+--!optimize 2
+
+local typeof: (unknown) -> string = if Instance then typeof else require "../test/mock".typeof :: never
 
 local flags = require "./flags"
 local implicit_effect = require "./implicit_effect"
@@ -7,7 +10,6 @@ local graph = require "./graph"
 type Node<T> = graph.Node<T>
 
 type Array<V> = { V }
-type ArrayOrV<V> = {ArrayOrV<V>} | V
 type Map<K, V> = { [K]: V }
 
 type Cache = {
@@ -18,7 +20,7 @@ type Cache = {
     >,
 
     -- actions to run after events are connected, in ascending order of priority
-    actions: Array<{ priority: number, callback: (Instance) -> () }>,
+    actions: Array<{ read priority: number, read callback: (Instance) -> () }>,
 
     -- what to parent the instance to after running actions
     parent: unknown,
@@ -46,9 +48,7 @@ local function borrow_cache(): Cache
             events = {},
             actions = {},
             parent = nil,
-            nested_debug = setmetatable({} :: any, {
-                __index = function(self, i: number) self[i] = {}; return self[i] end
-            }),
+            nested_debug = {},
             nested_stack = {}
         }
     end
@@ -62,10 +62,14 @@ local function process_properties(properties: Map<unknown, unknown>, instance: I
     for property, value in properties do
         if type(property) == "string" then
             if flags.strict then -- check for duplicate property assignment at nesting depth
-                if cache.nested_debug[depth][property] then
+                local seen = cache.nested_debug[depth]
+                if not seen then
+                    seen = {}
+                    cache.nested_debug[depth] = seen
+                elseif seen[property] then
                     error(`duplicate property {property} at depth {depth}`, 0)
                 end
-                cache.nested_debug[depth][property] = true
+                seen[property] = true
             end
 
             if property == "Parent" then
@@ -85,7 +89,7 @@ local function process_properties(properties: Map<unknown, unknown>, instance: I
             end    
         elseif type(property) == "number" then
             if type(value) == "function" then
-                implicit_effect.children(instance, value :: () -> ArrayOrV<Instance>) -- bind children
+                implicit_effect.children(instance, value :: () -> implicit_effect.Child) -- bind children
             elseif type(value) == "table" then
                 if is_action(value) then
                     -- add action to buffer, after those with the same or a lower priority
@@ -125,7 +129,7 @@ local function apply<T>(instance: T & Instance, properties: { [unknown]: unknown
     repeat
         process_properties(properties, instance, caches, depth)
         depth = table.remove(nested_stack) :: number
-        properties = table.remove(nested_stack) :: {}
+        properties = table.remove(nested_stack) :: Map<unknown, unknown>
     until not properties
 
     for i = 1, #events, 2 do

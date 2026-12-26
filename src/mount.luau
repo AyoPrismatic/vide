@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local root = require "./root"
 local apply = require "./apply"
 

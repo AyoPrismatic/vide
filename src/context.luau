@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 local create_node = graph.create_node
@@ -7,7 +10,7 @@ local pop_scope = graph.pop_scope
 local set_context = graph.set_context
 local destroy = graph.destroy
 
-export type Context<T> = (() -> T) & (<U>(T, () -> U) -> U)
+export type Context<T> = (() -> T) & (<U>(T, () -> U) -> U) & ((T, () -> ()) -> ())
 
 local nil_symbol = newproxy()
 local count = 0
@@ -16,10 +19,9 @@ local function context<T>(...: T): Context<T>
     count += 1
     local id = count
 
-    local has_default = select("#", ...) > 0
     local default_value = ...
 
-    return function<T>(...): any -- todo: fix type error
+    return function(...): any
         local scope: Node<unknown>? | false = get_scope()
 
         if select("#", ...) == 0 then -- get
@@ -41,11 +43,7 @@ local function context<T>(...: T): Context<T>
                 return (if value ~= nil_symbol then value else nil) :: T
             end
 
-            if has_default ~= nil then
-                return default_value
-            else
-                error("attempt to get context when no context is set and no default context is set", 0)
-            end
+            return default_value
         else -- set
             if not scope then return error("attempt to set context outside of a vide scope", 0) end
 
@@ -68,8 +66,6 @@ local function context<T>(...: T): Context<T>
 
             return result
         end
-
-        return nil :: any
     end
 end
 

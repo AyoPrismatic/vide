@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- A/B bench, medians: BASE=<directory with another copy of src> vs src.
 --   git archive 452060a src | tar -x -C <dir>     (upstream 0.4.1)
 --   BASE=<dir>/src lune run test/benches/review_bench [case filter]
@@ -7,7 +9,8 @@
 
 local process = require("@lune/process")
 local H = require("../harness")
-H.globals = {} -- no `game`: Vide then picks test/mock.luau
+local mock = require("../mock")
+table.clear(H.globals) -- no `game`: Vide then picks test/mock.luau
 
 local function load(dir)
 	local folder = H.instance("Folder", "vide")
@@ -21,9 +24,10 @@ end
 local base, now = load(process.env.BASE or "src"), load("src")
 
 local N = 2000
-local function rooted(setup)
-	return function(vide)
-		local state
+type Vide = typeof(require("../../src/lib"))
+local function rooted(setup: (Vide) -> any)
+	return function(vide: Vide)
+		local state: any
 		vide.root(function()
 			state = setup(vide)
 		end)
@@ -119,7 +123,7 @@ H.bench(base, now, {
 	{
 		"effect reading 20 sources, update x2000",
 		rooted(function(vide)
-			local list = {}
+			local list: { () -> number } = {}
 			for i = 1, 20 do
 				list[i] = vide.source(0)
 			end
@@ -164,13 +168,14 @@ H.bench(base, now, {
 	{
 		"create nested frames, bound property x500",
 		none,
-		function(vide)
+		function(vide: Vide)
 			local source = vide.source("x")
+			local create = vide.create :: mock.Create
 			vide.root(function()
 				for _ = 1, 500 do
-					vide.create("Frame")({
+					create("Frame")({
 						Title = source,
-						vide.create("Frame")({ Title = source }),
+						create("Frame")({ Title = source }),
 						{ vide.create("Frame")({ Name = "b" }) },
 					})
 				end
@@ -218,7 +223,7 @@ H.bench(base, now, {
 			end)
 			return { source = source, data = data }
 		end),
-		function(_, state)
+		function(_, state: { data: {number}, source: ({number}) -> {number} })
 			for i = 1, 200 do
 				state.data[i] += 1000
 				state.source(state.data)

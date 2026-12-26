@@ -1,7 +1,10 @@
+--!strict
+--!optimize 2
+
 local action = require "./action"()
 local cleanup = require "./cleanup"
 
-local function changed<T>(property: string, callback: (T) -> ())
+local function changed<T>(property: string, callback: (T) -> ...unknown)
     return action(function(instance)
         local con: RBXScriptConnection
 

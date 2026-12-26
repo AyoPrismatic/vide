@@ -1,7 +1,9 @@
+--!strict
+--!optimize 2
+
 local source = require "./source"
 local derive = require "./derive"
 local effect = require "./effect"
-local untrack = require "./untrack"
 local switch = require "./switch"
 
 type Array<T> = { T }
@@ -25,12 +27,13 @@ local function show<T, Obj>(
         return not not input()
     end)
 
-    return switch(input_is_truthy) {
+    local branches: { [boolean]: (Source<boolean>) -> (Obj, ...number) } = {
         [true] = function(present)
             return component(filtered_input, present)
         end,
-        [false] = fallback
     }
+    if fallback then branches[false] = fallback end
+    return switch(input_is_truthy)(branches)
 end
 
 return show

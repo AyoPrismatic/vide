@@ -1,7 +1,9 @@
+--!strict
+--!optimize 2
+
 local version = { major = 0, minor = 4, patch = 1 }
 
 local root = require "./root"
-local branch = require "./branch"
 local mount = require "./mount"
 local create = require "./create"
 local apply = require "./apply"
@@ -20,13 +22,15 @@ local values = require "./values"
 local spring, update_springs = require "./spring"()
 local action = require "./action"()
 local changed = require "./changed"
-local timeout, update_timeouts = require "./timeout"()
+local _, update_timeouts = require "./timeout"()
 local flags = require "./flags"
 
 export type Source<T> = source.Source<T>
 export type source<T> = Source<T>
 export type Context<T> = context.Context<T>
 export type context<T> = Context<T>
+export type Instances = create.Instances
+export type Properties<T> = create.Properties<T>
 
 local function step(dt: number)
     if debug.profilebegin then debug.profilebegin("VIDE STEP") end
@@ -45,7 +49,7 @@ local function step(dt: number)
     if not timeouts_ok then error(timeouts_err, 0) end
 end
 
-local stepped = game and game:GetService("RunService").Heartbeat:Connect(function(dt: number)
+local stepped: RBXScriptConnection? = game and game:GetService("RunService").Heartbeat:Connect(function(dt: number)
     task.defer(step, dt)
 end)
 
@@ -102,20 +106,21 @@ local vide = {
     end
 }
 
+local flag_values = flags :: { [unknown]: unknown }
 setmetatable(vide :: any, {
-    __index = function(_, index: unknown): ()
-        if flags[index] == nil then
+    __index = function(_, index: unknown): unknown
+        if flag_values[index] == nil then
             error(`{tostring(index)} is not a valid member of vide`, 0)
         else
-            return flags[index]
+            return flag_values[index]
         end
     end,
 
     __newindex = function(_, index: unknown, value: unknown)
-        if flags[index] == nil then
+        if flag_values[index] == nil then
             error(`{tostring(index)} is not a valid member of vide`, 0)
         else
-            flags[index] = value
+            flag_values[index] = value
         end
     end
 })

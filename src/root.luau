@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local flags = require "./flags"
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
@@ -24,7 +27,7 @@ local function root<T...>(fn: (destroy: () -> ()) -> T...): (() -> (), T...)
 
     push_scope(node)
 
-    local result = table.pack(xpcall(fn, debug.traceback, destroy))
+    local result = table.pack(xpcall(fn :: (() -> ()) -> ...unknown, debug.traceback, destroy))
 
     pop_scope()
 

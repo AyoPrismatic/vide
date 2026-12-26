@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local graph = require "./graph"
 type Node<T> = graph.Node<T>
 local create_source_node = graph.create_source_node

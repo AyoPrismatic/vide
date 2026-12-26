@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local graph = require "./graph"
 local create_node = graph.create_node
 local assert_stable_scope = graph.assert_stable_scope

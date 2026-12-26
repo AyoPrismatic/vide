@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 --------------------------------------------------------------------------------
 
+## Unreleased
+
+- Restored the upstream `Instances` and `Properties<T>` type exports and the expanded
+  set of UI, styling and value classes for `create` (#79, #92, #93, #94). Updated the
+  list of runtime strict checks (#106). Unset contexts and yield errors keep the fork's behavior.
+- Enabled Luau strict checking and optimization level 2 throughout the package and tests.
+  Vide's separate runtime checks default to off at O2. Set `vide.strict = true` to use them.
+- Requested native compilation for the spring integration loop. Springs still update their
+  cached values when unobserved and skip notifying an empty list of subscribers.
+- Preallocated `indexes` and `values` output arrays using the tracked row count.
+  Duplicate-property checking uses a direct lookup for each nesting depth.
+- Added an offline server and client regression harness in `test/headless.luau` for
+  `place.project.json`. It checks property binding, spring updates and cleanup.
+
 ## ayoprismatic/vide 1.0.0
 
 Fork of `centau/vide@0.4.1` (452060a). Same public API. Every fix of this fork has a test in

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local vide = require "../../vide"
 
 local function system(): (number) -> number

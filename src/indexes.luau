@@ -1,4 +1,6 @@
-local flags = require "./flags"
+--!strict
+--!optimize 2
+
 local branch = require "./branch"
 local source = require "./source"
 local effect = require "./effect"
@@ -19,16 +21,16 @@ local function indexes<K, V, Obj>(
         destroy: () -> (),
         object: Obj,
         value: V?,
-        value_source: (V?) -> V,
+        value_source: source.Source<V & {}>,
         count: number,
         delay: number,
-        present: (boolean?) -> boolean,
+        present: source.Source<boolean>,
         timeout: { cancel: boolean }?,
     }>
 
     local output = source({} :: Array<Obj>)
     local function update_output()
-        local objects = table.create(4)
+        local objects = table.create(scope_count)
 
         for _, scope in scopes do
             table.insert(objects, scope.object)

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local queue = {} :: {
     { t: number, fn: () -> (), cancel: boolean }
 }

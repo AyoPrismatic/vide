@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local Enum = Enum or require "../test/mock".Enum :: never
 local Color3 = Color3 or require "../test/mock".Color3 :: never
 

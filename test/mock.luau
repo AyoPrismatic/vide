@@ -1,8 +1,16 @@
+--!strict
+--!optimize 2
+
 --[[
 
 contains mock Roblox API interfaces for unit testing
 
 ]]
+
+type MockInstance = { [string]: any }
+type Props = { [any]: any }
+export type Create = ((string | Instance | MockInstance, Props) -> MockInstance)
+    & ((string | Instance) -> (Props) -> MockInstance)
 
 local Signal = {} :: any do
     Signal.__index = Signal
@@ -72,7 +80,7 @@ local Instance = {} :: any do
     }
 
     local function deep_clone<T>(template: T & {}): T
-        local t = table.clone(template :: {}) :: {}
+        local t = table.clone(template :: { [any]: any })
 
         for i, v in next, t do
             if type(v) == "table" then
@@ -112,12 +120,13 @@ local Instance = {} :: any do
 
     local function is_instance(value: unknown): boolean
         local mt = getmetatable(value :: any)
-        return mt and mt.data and mt.data.type == "Instance"
+        if not mt or not mt.data then return false end
+        return mt.data.type == "Instance"
     end
 
     local methods = {}
 
-    __index = function(userdata: userdata, property: string): ()
+    __index = function(userdata: userdata, property: string): unknown
         local data = get_data(userdata)
         return if methods[property] then methods[property]
             elseif property == "Name" then data.name
@@ -152,7 +161,7 @@ local Instance = {} :: any do
     end
 
     function Instance.new(class: string): Instance
-        local data = {
+        local data: Data = {
             name = "UNNAMED",
             parent = nil,
             children = {},
@@ -175,8 +184,8 @@ local Instance = {} :: any do
         local clone_userdata = (Instance.new("") :: any) :: userdata
         local clone_data = get_data(clone_userdata)
 
-        for i, v in next, deep_clone(data) do
-            clone_data[i] = v
+        for i, v in next, deep_clone(data) :: { [string]: unknown } do
+            (clone_data :: { [string]: unknown })[i] = v
         end
 
         return clone_userdata
@@ -194,7 +203,7 @@ local Instance = {} :: any do
 
     function methods.GetChildren(userdata: userdata): { userdata }
         local children = get_data(userdata).children
-        local userdatas = table.create(#children)
+        local userdatas = table.create(#children) :: { userdata }
 
         for i, child in next, children do
             userdatas[i] = get_proxy(child)
@@ -288,11 +297,11 @@ local Enum = {} :: any do
     end})
 end
 
-local typeof = function(v)
-    return if Instance.is_instance(v) then "Instance"
-        elseif getmetatable(v) and getmetatable(v).__type then getmetatable(v).__type
-        else type(v)
-end :: any
+local function typeof(v: unknown): string
+    if Instance.is_instance(v) then return "Instance" end
+    local mt = getmetatable(v :: any)
+    return if mt and mt.__type then mt.__type else type(v)
+end
 
 return {
     Signal = Signal,

@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Offline stand-in for the Roblox runtime, used by the specs and benches next to it.
 -- Runs on Lune (real Luau): `lune run test/spec`.
 --
@@ -13,9 +15,27 @@ local serde = require("@lune/serde")
 
 local H = {}
 
+-- Mock instances expose arbitrary reflected properties, services and named children.
+type Proxy = { [string]: any }
+type Props = { [string]: any }
+type ClassInfo = { super: string?, events: {string}, props: Props }
+type Packed = { [number]: any, n: number }
+type Deferred = Packed & { thread: thread, cancelled: boolean? }
+type Timer = Deferred & { at: number, seq: number, start: number? }
+type Callback = (...any) -> ...any
+type ModuleTree = { source: string?, children: { [string]: ModuleTree } }
+type Result = { id: string, status: string, note: string? }
+
 -- Scheduler -------------------------------------------------------------------
 
-local S = { now = 0, errors = {}, warnings = {}, deferred = {}, timers = {}, seq = 0 }
+local S = {
+	now = 0,
+	errors = {} :: {string},
+	warnings = {} :: {string},
+	deferred = {} :: {Deferred},
+	timers = {} :: {Timer},
+	seq = 0,
+}
 H.scheduler = S
 
 local function resume(thread, ...)
@@ -25,7 +45,7 @@ local function resume(thread, ...)
 	end
 end
 
-local function toThread(fn)
+local function toThread(fn: thread | Callback): thread
 	if type(fn) == "thread" then
 		return fn
 	end
@@ -52,9 +72,9 @@ local function flush()
 end
 H.flush = flush
 
-local function addTimer(dt, thread, isWait, ...)
+local function addTimer(dt: number?, thread: thread, isWait: boolean, ...: any)
 	S.seq += 1
-	local timer = table.pack(...)
+	local timer = table.pack(...) :: Timer
 	timer.at, timer.seq, timer.thread = S.now + math.max(dt or 0, 0), S.seq, thread
 	timer.start = if isWait then S.now else nil
 	table.insert(S.timers, timer)
@@ -65,13 +85,13 @@ function H.step(dt: number?)
 	dt = dt or 1 / 60
 	flush() -- deferred work drains before the next frame starts
 	S.now += dt
-	local due = {}
+	local due: {Timer} = {}
 	for i = #S.timers, 1, -1 do
 		if S.timers[i].at <= S.now then
-			table.insert(due, table.remove(S.timers, i))
+			table.insert(due, table.remove(S.timers, i) :: Timer)
 		end
 	end
-	table.sort(due, function(a, b)
+	table.sort(due, function(a: Timer, b: Timer)
 		if a.at ~= b.at then
 			return a.at < b.at
 		end
@@ -98,7 +118,7 @@ end
 local task = {}
 H.task = task
 
-function task.spawn(fn, ...)
+function task.spawn(fn: thread | Callback, ...: any)
 	local thread = toThread(fn)
 	if coroutine.status(thread) ~= "suspended" then
 		error("cannot spawn non-suspended coroutine with arguments", 2)
@@ -107,9 +127,9 @@ function task.spawn(fn, ...)
 	return thread
 end
 
-function task.defer(fn, ...)
+function task.defer(fn: thread | Callback, ...: any)
 	local thread = toThread(fn)
-	local item = table.pack(...)
+	local item = table.pack(...) :: Deferred
 	item.thread = thread
 	table.insert(S.deferred, item)
 	return thread
@@ -121,7 +141,7 @@ function task.delay(dt, fn, ...)
 	return thread
 end
 
-function task.wait(dt)
+function task.wait(dt: number?)
 	addTimer(dt, coroutine.running(), true)
 	return coroutine.yield()
 end
@@ -146,19 +166,19 @@ function task.desynchronize() end
 
 -- Engine signals --------------------------------------------------------------
 
-local types = setmetatable({}, { __mode = "k" })
+local types = setmetatable({} :: { [any]: string }, { __mode = "k" })
 local nativeTypeof = typeof
 function H.typeof(v)
 	return types[v] or nativeTypeof(v)
 end
-function H.setType(v, name)
+function H.setType<T>(v: T, name: string): T
 	types[v] = name
 	return v
 end
 
 local RBXSignal = {}
 RBXSignal.__index = RBXSignal
-function RBXSignal:Connect(fn)
+function RBXSignal:Connect(fn: Callback)
 	assert(type(fn) == "function", "Attempt to connect failed: Passed value is not a function")
 	local connection = H.setType({ Connected = true, fn = fn }, "RBXScriptConnection")
 	local list = self.list
@@ -179,7 +199,7 @@ function RBXSignal:Connect(fn)
 end
 RBXSignal.ConnectParallel = RBXSignal.Connect
 function RBXSignal:Once(fn)
-	local connection
+	local connection: { Disconnect: (any) -> () }
 	connection = self:Connect(function(...)
 		connection:Disconnect()
 		fn(...)
@@ -207,7 +227,7 @@ end
 -- Instances -------------------------------------------------------------------
 
 -- class -> { super, events, props }
-local classes = {
+local classes: { [string]: ClassInfo } = {
 	Instance = {
 		events = {
 			"ChildAdded",
@@ -223,7 +243,7 @@ local classes = {
 	},
 }
 H.classes = classes
-function H.class(name, super, events, props)
+function H.class(name: string, super: string?, events: {string}?, props: Props?)
 	classes[name] = { super = super or "Instance", events = events or {}, props = props or {} }
 end
 H.class("LuaSourceContainer")
@@ -241,8 +261,8 @@ H.methods = methods
 -- Instances are userdata like in the engine (Vide checks that). Their state lives in their
 -- own metatable: a weak-keyed table would keep every instance alive, because its values
 -- point back at the keys.
-local data = setmetatable({}, {
-	__index = function(_, inst)
+local data = setmetatable({} :: { [any]: Props }, {
+	__index = function(_, inst: any): Props
 		return getmetatable(inst).data
 	end,
 })
@@ -250,16 +270,17 @@ H.data = data
 
 -- Off by default. H.reflect() turns on Lune's reflection database: every real class, its
 -- default property values, and errors for properties that don't exist.
-local reflection
-local function reflected(class, property)
-	local name = class
+local reflection: typeof(require("@lune/roblox").getReflectionDatabase())?
+local function reflected(class: string, property: string)
+	local database = assert(reflection)
+	local name: string? = class
 	while name do
-		local info = reflection:GetClass(name)
+		local info = database:GetClass(name)
 		if not info then
 			return nil, false
 		end
 		if info.Properties[property] then
-			local own = reflection:GetClass(class)
+			local own = database:GetClass(class)
 			return if own and own.DefaultProperties[property] ~= nil
 				then own.DefaultProperties[property]
 				else info.DefaultProperties[property],
@@ -270,7 +291,7 @@ local function reflected(class, property)
 	return nil, false
 end
 
-local function superOf(class)
+local function superOf(class: string): string?
 	if class == "Instance" then
 		return nil
 	end
@@ -281,7 +302,7 @@ local function superOf(class)
 	return info and info.Superclass or "Instance"
 end
 
-local function isA(class, target)
+local function isA(class: string?, target: string)
 	while class do
 		if class == target then
 			return true
@@ -291,7 +312,7 @@ local function isA(class, target)
 	return false
 end
 
-local function findEvent(class, name)
+local function findEvent(class: string?, name: string)
 	while class do
 		local info = classes[class]
 		if info and table.find(info.events, name) then
@@ -303,7 +324,7 @@ local function findEvent(class, name)
 end
 
 local meta = {}
-function meta.__index(self, key)
+function meta.__index(self: Proxy, key: string): any
 	local d = data[self]
 	if key == "Parent" then
 		return d.parent
@@ -406,19 +427,19 @@ function meta.__tostring(self)
 	return data[self].props.Name
 end
 
-function H.instance(class, name, parent, props)
+function H.instance(class: string, name: string?, parent: Proxy?, props: Props?): Proxy
 	local self = newproxy(true)
 	local own = getmetatable(self)
 	own.__index, own.__newindex, own.__tostring = meta.__index, meta.__newindex, meta.__tostring
 	local d = {
 		class = class,
-		props = { Name = name or class, ClassName = class },
+		props = { Name = name or class, ClassName = class } :: Props,
 		children = {},
 		events = {},
 		attributes = {},
 		tags = {},
 	}
-	local c = class
+	local c: string? = class
 	while c do
 		for key, value in if classes[c] then classes[c].props else {} do
 			if d.props[key] == nil then
@@ -463,7 +484,7 @@ function methods:GetDescendants()
 	walk(self)
 	return out
 end
-function methods:FindFirstChild(name, recursive)
+function methods:FindFirstChild(name: string, recursive: boolean?): Proxy?
 	for _, child in if recursive then self:GetDescendants() else data[self].children do
 		if data[child].props.Name == name then
 			return child
@@ -479,7 +500,7 @@ function methods:FindFirstChildOfClass(class)
 	end
 	return nil
 end
-function methods:FindFirstChildWhichIsA(class)
+function methods:FindFirstChildWhichIsA(class: string): Proxy?
 	for _, child in data[self].children do
 		if child:IsA(class) then
 			return child
@@ -494,7 +515,7 @@ function methods:FindFirstAncestor(name)
 	end
 	return a
 end
-function methods:WaitForChild(name, timeout)
+function methods:WaitForChild(name: string, timeout: number?): Proxy?
 	local start = S.now
 	while true do
 		local child = self:FindFirstChild(name)
@@ -591,10 +612,10 @@ end
 
 H.class("DataModel", nil, { "Close" })
 H.game = H.instance("DataModel", "Game")
-local services = {}
+local services: { [string]: Proxy } = {}
 H.services = services
 -- Register a fake service: `m` holds methods (called with self), `events` engine signals.
-function H.service(name, events, m, props)
+function H.service(name: string, events: {string}?, m: Props?, props: Props?)
 	H.class(name, nil, events)
 	local service = H.instance(name, name, H.game, props)
 	data[service].methods = m
@@ -602,7 +623,7 @@ function H.service(name, events, m, props)
 	return service
 end
 data[H.game].methods = {
-	GetService = function(_, name)
+	GetService = function(_, name: string)
 		return services[name] or error(`'{name}' is not a valid Service name (harness)`, 2)
 	end,
 	BindToClose = function(_, fn)
@@ -639,10 +660,11 @@ H.service(
 )
 -- Remotes. H.localPlayer is the one fake client; FireClient to anyone else is only logged.
 -- Arguments are copied like the engine's serializer does (functions become nil).
+H.localPlayer = nil :: Proxy?
 H.remoteLog = {}
 local function serialize(...)
 	local packed = table.pack(...)
-	local function copy(v)
+	local function copy(v: any): any
 		if type(v) == "function" then
 			return nil
 		elseif type(v) ~= "table" or types[v] then
@@ -659,7 +681,7 @@ local function serialize(...)
 	end
 	return packed
 end
-local function deliver(remote, player, ...)
+local function deliver(remote: Proxy, player: Proxy?, ...: any)
 	local args = serialize(...)
 	table.insert(H.remoteLog, { remote = remote, player = player, args = args })
 	if player == nil or player == H.localPlayer then
@@ -676,7 +698,7 @@ function methods:FireServer(...)
 	local args = serialize(...)
 	H.fire(self.OnServerEvent, H.localPlayer, table.unpack(args, 1, args.n))
 end
-function methods:FireClient(player, ...)
+function methods:FireClient(player: Proxy, ...: any)
 	assert(types[player] == "Instance" and player:IsA("Player"), "FireClient: player argument must be a Player object")
 	deliver(self, player, ...)
 end
@@ -731,7 +753,7 @@ H.service("Workspace")
 function H.reflect()
 	local roblox = require("@lune/roblox")
 	reflection = roblox.getReflectionDatabase()
-	for name, value in roblox do
+	for name, value in roblox :: Props do
 		if name ~= "Instance" and type(value) ~= "function" then
 			H.globals[name] = value
 		end
@@ -762,9 +784,9 @@ function H.reflect()
 			},
 			TextBox = { "FocusLost", "Focused", "ReturnPressedFromOnScreenKeyboard" },
 			UIDragDetector = { "DragStart", "DragContinue", "DragEnd" },
-		}
+		} :: { [string]: {string} }
 	do
-		classes[class] = { super = reflection:GetClass(class).Superclass, events = events, props = {} }
+		classes[class] = { super = assert(reflection:GetClass(class)).Superclass, events = events, props = {} }
 	end
 	return roblox
 end
@@ -772,7 +794,7 @@ end
 -- Module loading --------------------------------------------------------------
 
 
-H.options = { optimizationLevel = 2, codegenEnabled = false }
+H.options = { optimizationLevel = 2, codegenEnabled = false, maxSteps = nil :: number? }
 H.globals = {
 	game = H.game,
 	workspace = services.Workspace,
@@ -786,9 +808,9 @@ H.globals = {
 		end
 		table.insert(S.warnings, table.concat(parts, " "))
 	end,
-}
+} :: Props
 
-local function resolve(from, path)
+local function resolve(from: Proxy, path: string): Proxy
 	local parts = string.split(path, "/")
 	local first = table.remove(parts, 1)
 	local node
@@ -811,7 +833,7 @@ end
 
 -- Runs the module's source with the fake globals in scope as locals, so builtins keep
 -- their fast paths (a custom environment would turn those off and distort benches).
-function H.require(node)
+function H.require(node: Proxy): any
 	local entry = data[node].moduleCache
 	if entry then
 		assert(entry.done, "Requested module was required recursively")
@@ -824,10 +846,10 @@ function H.require(node)
 	entry = {}
 	data[node].moduleCache = entry
 	if type(source) == "function" then
-		entry.value = source(node)
+		entry.value = (source :: (Proxy) -> any)(node)
 	else
 		local names = { "script", "require" }
-		local values = {
+		local values: {any} = {
 			node,
 			function(target)
 				return H.require(if type(target) == "string" then resolve(node, target) else target)
@@ -855,7 +877,7 @@ end
 
 -- Reads a file or folder the way Rojo maps it (init files, default.project.json with a
 -- plain $path). File reads yield to Lune, so do this outside of tests, then H.build copies.
-function H.load(path)
+function H.load(path: string): ModuleTree
 	if fs.isFile(path) then
 		return { source = fs.readFile(path), children = {} }
 	end
@@ -863,7 +885,7 @@ function H.load(path)
 		local project = serde.decode("json", fs.readFile(`{path}/default.project.json`))
 		return H.load(`{path}/{project.tree["$path"]}`)
 	end
-	local spec = { children = {} }
+	local spec: ModuleTree = { children = {} }
 	for _, file in fs.readDir(path) do
 		local full = `{path}/{file}`
 		if fs.isDir(full) then
@@ -881,7 +903,7 @@ function H.load(path)
 end
 
 -- A fresh instance tree (with its own module cache) from H.load's result.
-function H.build(spec, name, parent)
+function H.build(spec: ModuleTree, name: string, parent: Proxy?): Proxy
 	local node = if spec.source then H.module(name, parent, spec.source) else H.instance("Folder", name, parent)
 	for childName, child in spec.children do
 		H.build(child, childName, node)
@@ -889,13 +911,13 @@ function H.build(spec, name, parent)
 	return node
 end
 
-function H.tree(path, name, parent)
+function H.tree(path: string, name: string, parent: Proxy?): Proxy
 	return H.build(H.load(path), name, parent)
 end
 
 -- Tests -----------------------------------------------------------------------
 
-local results = {}
+local results: {Result} = {}
 local seen = {}
 local filter = process.args[1]
 H.filtered = filter ~= nil
@@ -911,14 +933,14 @@ function H.takeErrors()
 	return errors
 end
 
-local function runTest(fn)
+local function runTest(fn: () -> ()): string?
 	H.reset()
-	local finished, failure = false, nil
+	local finished, failure: string? = false, nil
 	local thread = coroutine.create(function()
-		local ok, err = xpcall(fn, function(e)
+		local ok, err = xpcall(fn :: () -> ...unknown, function(e)
 			return `{tostring(e)}\n{debug.traceback(nil, 2)}`
 		end)
-		finished, failure = true, if ok then nil else err
+		finished, failure = true, if ok then nil else err :: string
 	end)
 	local ok, err = coroutine.resume(thread)
 	local steps = 0
@@ -932,12 +954,12 @@ local function runTest(fn)
 		failure = "test never finished (thread yielded forever or was cancelled)"
 	end
 	if #S.errors > 0 then
-		failure = `{if failure then failure .. "\nalso " else ""}unexpected error in a scheduled thread: {S.errors[1]}`
+		failure = `{if failure then tostring(failure) .. "\nalso " else ""}unexpected error in a scheduled thread: {S.errors[1]}`
 	end
 	return failure
 end
 
-local function record(id, status, note)
+local function record(id: string, status: string, note: string?)
 	assert(not seen[id], `duplicate test id {id}`)
 	seen[id] = true
 	table.insert(results, { id = id, status = status, note = note })
@@ -946,7 +968,7 @@ local function record(id, status, note)
 	end
 end
 
-function H.test(id, fn)
+function H.test(id: string, fn: () -> ())
 	if filter and not string.find(id, filter, 1, true) then
 		return
 	end
@@ -956,7 +978,7 @@ end
 
 -- A test that documents an existing bug: it must fail, and turns red once it passes,
 -- so it gets promoted to H.test together with the fix.
-function H.known(id, reason, fn)
+function H.known(id: string, reason: string, fn: () -> ())
 	if filter and not string.find(id, filter, 1, true) then
 		return
 	end
@@ -975,7 +997,7 @@ end
 -- Runs a luau suite that uses centau's testkit (vide, jecs, ...) and records every case as
 -- `upstream/<section>/<case>`. Needs the real luau.exe: LUAU=<path>, or `luau` on PATH.
 -- Call it outside of tests.
-function H.testkit(file, args)
+function H.testkit(file: string, args: {string}?)
 	local run = process.exec(process.env.LUAU or "luau", table.move(args or {}, 1, #(args or {}), 2, { file }))
 	local output = string.gsub(run.stdout .. run.stderr, "\27%[[%d;]*m", "")
 	local section, count = "", 0
@@ -996,14 +1018,14 @@ function H.testkit(file, args)
 	record(`upstream/{file} exits cleanly ({count} cases)`, if run.ok and count > 0 then "pass" else "fail", if run.ok then nil else output)
 end
 
-function H.eq(actual, expected, label)
+function H.eq(actual: unknown, expected: unknown, label: string?)
 	if actual ~= expected then
 		error(`{label or "value"}: expected {tostring(expected)}, got {tostring(actual)}`, 2)
 	end
 end
 
-function H.deepEq(actual, expected, label)
-	local function same(a, b)
+function H.deepEq(actual: unknown, expected: unknown, label: string?)
+	local function same(a: any, b: any): boolean
 		if a == b or (a ~= a and b ~= b) then
 			return true
 		end
@@ -1031,7 +1053,7 @@ function H.deepEq(actual, expected, label)
 	end
 end
 
-function H.throws(fn, pattern)
+function H.throws(fn: () -> ...unknown, pattern: string?)
 	local ok, err = pcall(fn)
 	if ok then
 		error("expected an error", 2)
@@ -1044,7 +1066,7 @@ end
 
 -- Prints totals, writes every result by test id to `jsonPath`, exits 1 on failures.
 function H.finish(jsonPath)
-	local counts = { pass = 0, fail = 0, known_failure = 0 }
+	local counts: { [string]: number } = { pass = 0, fail = 0, known_failure = 0 }
 	local lines = {}
 	for _, result in results do
 		counts[result.status] += 1
@@ -1081,9 +1103,9 @@ end
 
 -- cases: array of { name, setup(impl) -> state, run(impl, state) }. Runs baseline and
 -- current alternately, GC before each timed region, prints the median of `runs` each.
-function H.bench(baseline, current, cases, runs)
+function H.bench(baseline: any, current: any, cases: {{any}}, runs: number?)
 	runs = runs or 15
-	local function median(list)
+	local function median(list: {number}): number
 		table.sort(list)
 		return list[(#list + 1) // 2]
 	end
@@ -1091,7 +1113,7 @@ function H.bench(baseline, current, cases, runs)
 		if filter and not string.find(case[1], filter, 1, true) then
 			continue
 		end
-		local times = { {}, {} }
+		local times: {{number}} = { {}, {} }
 		for i = 1, runs + 2 do
 			for side = 1, 2 do
 				local which = if i % 2 == 0 then side else 3 - side

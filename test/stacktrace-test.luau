@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local vide = require "../"
 
 do
@@ -21,6 +24,7 @@ do
     cause_error = true
 
     local ok, result = pcall(function() a(2) end)
+    assert(not ok and string.find(tostring(result), "uh oh", 1, true))
     print(result)
 
     print "============================================================="
@@ -60,6 +64,7 @@ do
     cause_error = true
 
     local ok, result = pcall(function() a(2) end)
+    assert(not ok and string.find(tostring(result), "uh oh", 1, true))
     print(result)
 
     print "============================================================="
@@ -104,6 +109,7 @@ do
     cause_error = true
 
     local ok, result = pcall(function() a(2) end)
+    assert(not ok and string.find(tostring(result), "uh oh", 1, true))
     print(result)
 
     print "============================================================="

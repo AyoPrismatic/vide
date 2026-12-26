@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local branch = require "./branch"
 local source = require "./source"
 local effect = require "./effect"
@@ -17,7 +20,7 @@ local function switch_map<K, Obj>(
         destroy: () -> (),
         object: Obj,
         delay: number,
-        present: (boolean?) -> boolean,
+        present: source.Source<boolean>,
         timeout: { cancel: boolean }?
     }>
 
@@ -40,7 +43,7 @@ local function switch_map<K, Obj>(
         local key: K? = input()
 
         local first_err: string? -- thrown after all scopes are handled
-        local function try(fn, ...)
+        local function try(fn: (...any) -> ...unknown, ...: any)
             local ok, err = pcall(fn, ...)
             if not ok then first_err = first_err or err :: any end
         end

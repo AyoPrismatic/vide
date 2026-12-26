@@ -1,29 +1,27 @@
 # Strict Mode
 
-Strict mode is library-wide and can get set by doing:
+Vide's runtime checks apply to the whole library. To turn them on during
+development, set this option after requiring Vide and before creating any UI.
 
 ```luau
 vide.strict = true
 ```
 
-It is automatically enabled when Vide is first required and not running in O2
-optimization level.
+This fork requests optimization level 2 in every module. At that level Vide
+defaults to `vide.strict = false`, even when the calling script uses a lower
+optimization level. The Luau `--!strict` directive controls static type checking
+independently of this setting.
 
-Strict mode is designed to help the development process by adding safety checks
-and identifying improper usage.
+## Runtime checks
 
-Currently, strict mode will:
+1. Reactive scopes run twice when a source updates.
+2. Yielding in a reactive scope raises an error.
+3. `values()` checks its input for duplicates.
+4. `apply()` checks for duplicate properties at the same nesting depth.
+5. Destroying an active scope raises an error.
+6. Errors include more detailed stack traces.
 
-1. Run reactive scopes twice when a source updates.
-2. Throw an error if yields occur where they are not allowed.
-3. Checks for `indexes()` and `values()` outputting primitive values.
-4. Checks for `values()` input having duplicate values.
-5. Checks for duplicate nested properties at same depth.
-6. Checks for destruction of an active scope.
-7. Better error reporting and stack traces.
-
-By rerunning reactive scopes twice each time they update, it helps ensure that
-computations are pure, and that any cleanup is done correctly.
+Running each update twice helps reveal impure computations and missing cleanup.
 
 Accidental yielding within reactive scopes can break Vide's reactive graph,
 which strict mode will catch.
@@ -32,6 +30,4 @@ As well as additional safety checks, Vide will dedicate extra resources to
 recording and better emitting stack traces where errors occur, particularly
 when implicit effects are created for instance property updating.
 
-It is recommended to develop UI with strict mode and to disable it when pushing to
-production. In Roblox, production code compiles at O2 by default, so you do not
-need to worry about disabling strict mode unless you have manually enabled it.
+Set `vide.strict = false` to disable these checks for production.

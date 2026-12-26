@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local flags = require "./flags"
 
 export type SourceNode<T> = {

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 --------------------------------------------------------------------------------
 -- testkit.luau
 -- v0.7.2
@@ -141,7 +144,7 @@ end
 local function CASE(name: string)
     assert(test, "no active test")
 
-    local case = {
+    local case: Case = {
         name = name,
         result = NONE
     }
@@ -405,7 +408,7 @@ end
 -- Equality
 --------------------------------------------------------------------------------
 
-local function shallow_eq(a: {}, b: {}): boolean
+local function shallow_eq(a: { [any]: any }, b: { [any]: any }): boolean
     if #a ~= #b then return false end
 
     for i, v in next, a do
@@ -423,7 +426,7 @@ local function shallow_eq(a: {}, b: {}): boolean
     return true
 end
 
-local function deep_eq(a: {}, b: {}): boolean
+local function deep_eq(a: { [any]: any }, b: { [any]: any }): boolean
     if #a ~= #b then return false end
 
     for i, v in next, a do

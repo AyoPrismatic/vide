@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local testkit = require("./testkit")
 local BENCH, START = testkit.benchmark()
 
@@ -237,8 +240,6 @@ ROOT_BENCH("bind property", function()
             Text = src
         })
     end
-
-    return nil
 end)
 
 ROOT_BENCH("update binding", function()
@@ -254,8 +255,6 @@ ROOT_BENCH("update binding", function()
     for i = 1, START(N) do
         src(i)
     end
-
-    return nil
 end)
 
 TITLE "switch()"
@@ -263,7 +262,7 @@ TITLE "switch()"
 ROOT_BENCH("switch()", function()
     local M = 2^8
 
-    local map = {}
+    local map: { (() -> boolean) -> (unknown, ...number) } = {}
     for i = 1, M do
         map[i] = function() return i end
     end
@@ -294,8 +293,6 @@ ROOT_BENCH("indexes() all new", function()
     local _list = indexes(src, function(v, i)
         return {}
     end)
-
-    return nil
 end)
 
 ROOT_BENCH("indexes() no change", function()
@@ -314,8 +311,6 @@ ROOT_BENCH("indexes() no change", function()
     START(N)
 
     src(data)
-
-    return nil
 end)
 
 ROOT_BENCH("indexes() all change", function()
@@ -360,8 +355,6 @@ ROOT_BENCH("indexes() all remove", function()
     START(N)
 
     src(data)
-
-    return nil
 end)
 
 TITLE "values()"
@@ -380,8 +373,6 @@ ROOT_BENCH("values() all new", function()
     local _list = values(src, function(v, i)
         return {}
     end)
-
-    return nil
 end)
 
 ROOT_BENCH("values() no change", function()

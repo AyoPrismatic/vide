@@ -1,18 +1,22 @@
-local typeof = Instance and typeof or require "../test/mock".typeof :: never
+--!strict
+--!optimize 2
+
+local typeof: (unknown) -> string = if Instance then typeof else require "../test/mock".typeof :: never
 
 local graph = require "./graph"
 local get_scope = graph.get_scope
 local push_cleanup = graph.push_cleanup
 
-local function helper(obj: any)
+local function helper(obj: any): () -> ()
+    local methods: { [string]: (any) -> () } = obj
     return
         if typeof(obj) == "RBXScriptConnection" then function() obj:Disconnect() end
         elseif type(obj) == "thread" then function() task.cancel(obj) end
         elseif typeof(obj) == "Instance" then function() obj:Destroy() end
-        elseif obj.destroy then function() obj:destroy() end
-        elseif obj.disconnect then function() obj:disconnect() end
-        elseif obj.Destroy then function() obj:Destroy() end
-        elseif obj.Disconnect then function() obj:Disconnect() end
+        elseif obj.destroy then function() methods:destroy() end
+        elseif obj.disconnect then function() methods:disconnect() end
+        elseif obj.Destroy then function() methods:Destroy() end
+        elseif obj.Disconnect then function() methods:Disconnect() end
         else error "cannot cleanup given object"
 end
 
